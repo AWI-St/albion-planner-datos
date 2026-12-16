@@ -1,0 +1,50 @@
+# Cada hora: cuenta las kills nuevas de los tres servidores y publica el meta en GitHub Pages.
+name: Meta
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: meta
+  cancel-in-progress: false
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Contar kills
+        run: node meta/actualizar.ts
+        env:
+          SITIO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+      # GitHub desactiva las tareas programadas de un repositorio público tras 60 días sin
+      # actividad: los lunes a las 00:xx se hace un commit mínimo para evitarlo.
+      - name: Mantener activo
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%u%H)" = "100" ]; then
+            date -u +%F > ultima-actividad.txt
+            git config user.name github-actions
+            git config user.email github-actions@users.noreply.github.com
+            git add ultima-actividad.txt
+            git commit -m "Mantener activa la tarea del meta" && git push
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sitio
+      - id: deploy
+        uses: actions/deploy-pages@v4
