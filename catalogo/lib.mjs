@@ -78,7 +78,50 @@ export function buildCatalog(itemsDump, formatted) {
   out.sort((a, b) => a.s.localeCompare(b.s) || a.c.localeCompare(b.c) || a.t - b.t || a.id.localeCompare(b.id));
 
 
+  renameSpecials(out);
+
   const missing = [...SLOTS].filter((s) => !stats[s]);
   if (missing.length) throw new Error(`Faltan objetos en las ranuras: ${missing.join(', ')}`);
   return { catalog: { generated: new Date().toISOString(), items: out }, stats };
+}
+
+const ES_AFFIX = /^(.*\S)\s+(del|de la|de los)\s+(principiante|novato|obrero|iniciado|adepto|experto|maestro|gran maestro|anciano)$/i;
+const EN_AFFIX = /^(Beginner's|Novice's|Journeyman's|Adept's|Expert's|Master's|Grandmaster's|Elder's)\s+(.*)$/;
+
+/**
+ * Algunos objetos tienen en un tier un nombre propio en vez del de su arma (el gran hacha T8 es
+ * «La mano de Khor», el libro de hechizos T8 «Diario de Rosalia»). Se les pone el nombre normal
+ * de su tier («Gran hacha del anciano») a partir del mismo objeto en otro tier.
+ */
+function renameSpecials(items) {
+  const byId = new Map(items.map((it) => [it.id, it]));
+  // Cómo se escribe el tier en cada idioma, según los demás objetos de ese tier.
+  const words = { es: new Map(), en: new Map() };
+  const count = (m, t, w) => {
+    const k = `${t}|${w}`;
+    m.set(k, (m.get(k) ?? 0) + 1);
+  };
+  for (const it of items) {
+    const es = ES_AFFIX.exec(it.es);
+    if (es) count(words.es, it.t, `${es[2]} ${es[3]}`);
+    const en = EN_AFFIX.exec(it.en);
+    if (en) count(words.en, it.t, en[1]);
+  }
+  const best = (m, t) => [...m].filter(([k]) => k.startsWith(`${t}|`)).sort((a, b) => b[1] - a[1])[0]?.[0].split('|')[1];
+
+  for (const it of items) {
+    const m = /^T(\d)_(.+)$/.exec(it.id);
+    if (!m) continue;
+    const siblings = [1, 2, 3, 4, 5, 6, 7, 8].filter((t) => t !== it.t).map((t) => byId.get(`T${t}_${m[2]}`)).filter(Boolean);
+    if (!ES_AFFIX.test(it.es)) {
+      const sib = siblings.map((x) => ES_AFFIX.exec(x.es)).find(Boolean);
+      const w = best(words.es, it.t);
+      if (sib && w) it.es = `${sib[1]} ${w}`;
+    }
+    if (!EN_AFFIX.test(it.en)) {
+      const sib = siblings.map((x) => EN_AFFIX.exec(x.en)).find(Boolean);
+      const w = best(words.en, it.t);
+      if (sib && w) it.en = `${w} ${sib[2]}`;
+    }
+  }
 }

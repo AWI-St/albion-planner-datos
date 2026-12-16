@@ -40,8 +40,15 @@ jobs:
           node catalogo/actualizar.mjs
         env:
           SITIO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
-      - name: Páginas fijas (inicio y privacidad)
-        run: cp -r web/. sitio/
+      - name: Páginas fijas (inicio, privacidad y apuntarse)
+        run: |
+          cp -r web/. sitio/
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
+            printf 'window.ALBION_CONFIG = { url: %s, key: %s };\n' "$(jq -Rn --arg v "$SUPABASE_URL" '$v')" "$(jq -Rn --arg v "$SUPABASE_ANON_KEY" '$v')" > sitio/apuntarse/config.js
+          fi
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
       # GitHub desactiva las tareas programadas de un repositorio público tras 60 días sin
       # actividad: los lunes a las 00:xx se hace un commit mínimo para evitarlo.
       - name: Mantener activo

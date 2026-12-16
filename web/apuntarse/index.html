@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Privado: sin buscadores, sin enviar la dirección a otras webs. La clave va tras «#» y no sale del navegador. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src https://render.albiononline.com; connect-src https://*.supabase.co; base-uri 'none'; form-action 'none'" />
+  <title>Apuntarse · Albion Planner</title>
+  <link rel="stylesheet" href="../estilo.css" />
+  <link rel="stylesheet" href="apuntarse.css" />
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Albion Planner · Apuntarse</p>
+    <div id="estado" class="muted">Cargando…</div>
+    <div id="app" hidden>
+      <h1 id="titulo"></h1>
+      <p id="caduca" class="muted"></p>
+      <p id="nota" class="nota" hidden></p>
+      <label class="nombre">
+        <span>Tu nombre</span>
+        <input id="nombre" maxlength="32" placeholder="Tu nombre en el juego" autocomplete="nickname" />
+      </label>
+      <button id="cambiar" class="btn" hidden></button>
+      <p id="ayuda" class="muted"></p>
+      <div id="lista"></div>
+    </div>
+    <p class="app-links">
+      <a id="abrir-app" href="#">Abrir en la app</a> · <a href="https://github.com/AWI-St/albion-planner-datos/releases/latest">Descargar la app</a>
+    </p>
+    <p id="aviso" class="aviso" hidden></p>
+  </main>
+  <script src="config.js"></script>
+  <script src="apuntarse.js"></script>
+</body>
+</html>
