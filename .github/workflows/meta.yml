@@ -1,5 +1,6 @@
 # Cada hora: cuenta las kills nuevas de los tres servidores y publica el meta en GitHub Pages.
-name: Meta
+# Una vez por semana reconstruye también el catálogo de objetos.
+name: Datos
 
 on:
   schedule:
@@ -29,6 +30,14 @@ jobs:
           node-version: 24
       - name: Contar kills
         run: node meta/actualizar.ts
+        env:
+          SITIO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+      # El catálogo de objetos se reconstruye los lunes a las 03:xx (y al lanzarlo a mano);
+      # el resto de horas se vuelve a publicar el que ya hay.
+      - name: Catálogo de objetos
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(date -u +%u%H)" = "103" ]; then export FORZAR=1; fi
+          node catalogo/actualizar.mjs
         env:
           SITIO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
       # GitHub desactiva las tareas programadas de un repositorio público tras 60 días sin
