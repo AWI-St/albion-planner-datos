@@ -21,3 +21,4 @@ button.hueco.libre { color: #e8e9ec; }
 .quitar { background: none; border: 0; color: #ffb547; text-decoration: underline; font-weight: 600; }
 .app-links { margin-top: 28px; font-size: 14px; }
 .aviso { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: 90vw; padding: 10px 16px; border-radius: 12px; background: #23252d; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+.party { margin: 30px 0 0; font-size: 21px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,.12); }

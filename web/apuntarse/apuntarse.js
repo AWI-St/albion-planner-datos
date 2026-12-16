@@ -129,7 +129,12 @@
     const ocupados = new Map(v.apuntados.map((a) => [a.hueco, a]));
     const lista = $('lista');
     lista.replaceChildren();
+    const partes = v.datos.partes || [];
     v.datos.grupos.forEach((g, gi) => {
+      // Con varias partys, el nombre de cada una antes de sus grupos.
+      if (partes.length > 1 && (gi === 0 || (v.datos.grupos[gi - 1].parte || 0) !== (g.parte || 0))) {
+        lista.append(el('h2', 'party', (partes[g.parte || 0] || {}).nombre || ''));
+      }
       const sec = el('section', 'grupo');
       sec.style.setProperty('--g', color(g.color));
       sec.append(el('h2', null, g.nombre));
