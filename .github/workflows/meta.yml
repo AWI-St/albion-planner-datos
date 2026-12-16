@@ -40,6 +40,8 @@ jobs:
           node catalogo/actualizar.mjs
         env:
           SITIO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+      - name: Páginas fijas (inicio y privacidad)
+        run: cp -r web/. sitio/
       # GitHub desactiva las tareas programadas de un repositorio público tras 60 días sin
       # actividad: los lunes a las 00:xx se hace un commit mínimo para evitarlo.
       - name: Mantener activo

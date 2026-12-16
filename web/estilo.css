@@ -1,0 +1,9 @@
+body { margin: 0; font: 16px/1.6 system-ui, sans-serif; background: #0a0b0f; color: #e8e9ec; }
+main { max-width: 680px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 30px; margin: 0 0 4px; }
+h2 { font-size: 19px; margin: 32px 0 8px; color: #ffb547; }
+a { color: #ffb547; }
+.muted { color: #9a9ca5; }
+.btn { display: inline-block; margin: 16px 0; padding: 12px 20px; border-radius: 12px; background: #ffb547; color: #111; font-weight: 700; text-decoration: none; }
+li { margin: 4px 0; }
+footer { margin-top: 48px; font-size: 13px; color: #9a9ca5; }
