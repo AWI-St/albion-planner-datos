@@ -31,6 +31,7 @@
     <div id="app" hidden>
       <h1 id="titulo"></h1>
       <p id="resumen" class="muted"></p>
+      <p id="reparto" class="reparto" hidden></p>
       <p id="nota" class="nota" hidden></p>
       <div id="yo" class="yo" hidden></div>
       <p id="ayuda" class="ayuda"></p>
@@ -69,6 +70,16 @@
       <div class="hoja-botones">
         <button type="button" id="confirma-no" class="sec">No</button>
         <button type="button" id="confirma-si" class="btn">Sí</button>
+      </div>
+    </div>
+  </div>
+  <div id="build" class="hoja-fondo" hidden>
+    <div class="hoja" role="alertdialog" aria-modal="true" aria-labelledby="build-titulo">
+      <strong id="build-titulo" class="hoja-titulo"></strong>
+      <ul id="build-lista" class="build-lista"></ul>
+      <p class="muted pequeno">Si te has equivocado, toca otro sitio libre para cambiarte.</p>
+      <div class="hoja-botones">
+        <button type="button" id="build-ok" class="btn">Vale</button>
       </div>
     </div>
   </div>

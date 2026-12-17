@@ -152,7 +152,7 @@
   }
 
   // Cambia la lista al momento y luego lo confirma con el servidor (si falla, se vuelve a lo real).
-  async function accion(fn, args, provisional, ok) {
+  async function accion(fn, args, provisional, ok, luego) {
     if (ocupado) return;
     ocupado = true;
     const antes = vista;
@@ -163,6 +163,7 @@
     try {
       await rpc(fn, args);
       aviso(ok);
+      if (luego) luego();
     } catch (e) {
       vista = antes;
       pintar();
@@ -179,15 +180,41 @@
     const mio = vista.apuntados.find((a) => a.mio);
     const otros = vista.apuntados.filter((a) => !a.mio);
     const provisional = { ...vista, apuntados: [...otros, { hueco, nombre, mio: true, pendiente: true }] };
-    const ok =
-      mio && mio.hueco === hueco ? `Ahora sales como «${nombre}».` : mio ? `Te has cambiado a ${sitio(vista, hueco)}.` : `¡Listo! Vas de ${sitio(vista, hueco)}.`;
-    accion('apuntarse', { p_id: id, p_clave: clave, p_hueco: hueco, p_nombre: nombre, p_dispositivo: dispositivo }, provisional, ok);
+    const mismo = mio && mio.hueco === hueco;
+    const ok = mismo ? `Ahora sales como «${nombre}».` : mio ? `Te has cambiado a ${sitio(vista, hueco)}.` : `¡Listo! Vas de ${sitio(vista, hueco)}.`;
+    accion('apuntarse', { p_id: id, p_clave: clave, p_hueco: hueco, p_nombre: nombre, p_dispositivo: dispositivo }, provisional, ok, () => {
+      if (!mismo) verBuild(hueco);
+    });
   }
 
   function quitarme() {
     const provisional = { ...vista, apuntados: vista.apuntados.filter((a) => !a.mio) };
     accion('desapuntarse', { p_id: id, p_clave: clave, p_dispositivo: dispositivo }, provisional, 'Te has quitado. Tu sitio queda libre.');
   }
+
+  // ---------- la build que te toca ----------
+
+  // Solo informa: se cierra con «Vale» y no cambia nada.
+  function verBuild(hueco) {
+    const b = vista && buildDe(vista, hueco);
+    if (!b) return;
+    $('build-titulo').textContent = `Vas de ${b.nombre}`;
+    const ul = $('build-lista');
+    ul.replaceChildren();
+    if (b.equipo && b.equipo.length) {
+      for (const l of b.equipo) {
+        const i = l.indexOf(': ');
+        const li = el('li');
+        if (i > 0) li.append(el('span', 'k', l.slice(0, i)), ' ', l.slice(i + 2));
+        else li.textContent = l;
+        ul.append(li);
+      }
+    } else ul.append(el('li', 'muted', 'El organizador no ha detallado el equipo de esta build.'));
+    $('build').hidden = false;
+    $('build-ok').focus();
+  }
+  $('build-ok').onclick = () => ($('build').hidden = true);
+  $('build').onclick = (e) => e.target === $('build') && ($('build').hidden = true);
 
   // ---------- hoja para el nombre ----------
 
@@ -347,6 +374,8 @@
     const libres = Math.max(0, total - v.apuntados.length);
     const quedan = libres === 0 ? 'No quedan sitios libres' : libres === 1 ? 'Queda 1 sitio libre' : `Quedan ${libres} sitios libres de ${total}`;
     $('resumen').textContent = v.abierta ? `${quedan} · Cierra el ${cuando(v.caduca)}` : 'El organizador ha cerrado las inscripciones.';
+    $('reparto').hidden = !v.datos.reparto;
+    $('reparto').textContent = v.datos.reparto === 'split' ? 'Reparto: split de loot (a partes iguales)' : 'Reparto: reequipo (se repone lo que pierdas)';
     $('nota').hidden = !v.datos.nota;
     $('nota').textContent = v.datos.nota || '';
 
@@ -472,7 +501,7 @@
   }
   cargar();
   alVolver();
-  const refrescar = () => document.visibilityState === 'visible' && !ocupado && $('hoja').hidden && $('confirma').hidden && cargar();
+  const refrescar = () => document.visibilityState === 'visible' && !ocupado && $('hoja').hidden && $('confirma').hidden && $('build').hidden && cargar();
   setInterval(refrescar, 8000);
   document.addEventListener('visibilitychange', refrescar);
 })();
