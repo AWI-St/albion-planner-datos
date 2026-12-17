@@ -13,7 +13,8 @@ export function buildCatalog(itemsDump, formatted) {
   }
 
   const COLLECTIONS = ['weapon', 'transformationweapon', 'equipmentitem', 'consumableitem', 'mount'];
-  const SLOTS = new Set(['mainhand', 'offhand', 'head', 'armor', 'shoes', 'cape', 'potion', 'food', 'mount']);
+  // «bag»: no se elige en las builds, pero así las bolsas tienen nombre en las muertes y el informe de raid.
+  const SLOTS = new Set(['mainhand', 'offhand', 'head', 'armor', 'shoes', 'cape', 'bag', 'potion', 'food', 'mount']);
 
   // Categorías de tienda que no se usan en builds.
   // Ojo: no excluir "head" (es la categoría de casi todos los cascos).
