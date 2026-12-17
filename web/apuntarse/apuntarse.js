@@ -22,12 +22,15 @@
   if (/[#&](access_token|error)=/.test(location.hash)) {
     const p = new URLSearchParams(location.hash.slice(1));
     token = p.get('access_token');
+    // En localStorage y no en sessionStorage: en el móvil, Discord suele abrir su app y volver en
+    // una pestaña nueva, que no ve la sessionStorage de la anterior. Vale 30 minutos.
     try {
-      vuelta = JSON.parse(sessionStorage.getItem(VUELTA) || 'null');
+      vuelta = JSON.parse(localStorage.getItem(VUELTA) || 'null');
+      if (vuelta && Date.now() - (vuelta.t || 0) > 30 * 60_000) vuelta = null;
     } catch {
       /* nada */
     }
-    sessionStorage.removeItem(VUELTA);
+    localStorage.removeItem(VUELTA);
     history.replaceState(null, '', location.pathname + location.search + ((vuelta && vuelta.hash) || ''));
     if (!token) vuelta = { ...(vuelta || {}), error: p.get('error_description') || 'No se pudo entrar con Discord.' };
   }
@@ -42,7 +45,10 @@
     estado.hidden = false;
     $('app').hidden = true;
   };
-  if (!m) return fallo('Este enlace está incompleto. Pide al organizador que te lo vuelva a pasar.');
+  if (!m) {
+    if (token) return fallo('Has entrado con Discord, pero no sabemos a qué convocatoria ibas. Vuelve a abrir el enlace que te pasaron.');
+    return fallo('Este enlace está incompleto. Pide al organizador que te lo vuelva a pasar.');
+  }
   if (!CFG.url || !CFG.key) return fallo('Los enlaces para apuntarse estarán disponibles pronto.');
   const [, id, clave] = m;
 
@@ -298,7 +304,7 @@
     // Lo escrito no se pierde: se guarda antes de ir a Discord.
     const escrito = $('nombre').value.trim();
     if (escrito) localStorage.setItem(NOMBRE, escrito);
-    sessionStorage.setItem(VUELTA, JSON.stringify({ hash: location.hash, hueco: $('hoja').hidden ? null : huecoPedido }));
+    localStorage.setItem(VUELTA, JSON.stringify({ hash: location.hash, hueco: $('hoja').hidden ? null : huecoPedido, t: Date.now() }));
     $('discord').disabled = true;
     $('discord').textContent = 'Abriendo Discord…';
     location.href = `${CFG.url}/auth/v1/authorize?provider=discord&redirect_to=${encodeURIComponent(location.origin + location.pathname)}`;
