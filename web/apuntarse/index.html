@@ -7,33 +7,53 @@
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://render.albiononline.com; connect-src https://*.supabase.co; base-uri 'none'; form-action 'none'" />
+  <meta name="theme-color" content="#0a0b0f" />
   <title>Apuntarse · Albion Planner</title>
+  <!-- Abrir ya las conexiones a la base de datos y a los iconos: se ahorra tiempo en móviles. -->
+  <link rel="preconnect" href="https://ecxsdhrcjmzzygefslzp.supabase.co" crossorigin />
+  <link rel="preconnect" href="https://render.albiononline.com" />
   <link rel="icon" type="image/png" href="../favicon.png" />
   <link rel="stylesheet" href="../estilo.css" />
   <link rel="stylesheet" href="apuntarse.css" />
+  <script src="config.js" defer></script>
+  <script src="apuntarse.js" defer></script>
 </head>
 <body>
   <main>
-    <p class="eyebrow">Albion Planner · Apuntarse</p>
-    <div id="estado" class="muted">Cargando…</div>
+    <p class="eyebrow">Albion Planner</p>
+    <div id="estado" class="cargando" aria-live="polite">
+      <div class="sk sk-titulo"></div>
+      <div class="sk sk-linea"></div>
+      <div class="sk sk-caja"></div>
+      <div class="sk sk-caja"></div>
+      <div class="sk sk-caja"></div>
+    </div>
     <div id="app" hidden>
       <h1 id="titulo"></h1>
-      <p id="caduca" class="muted"></p>
+      <p id="resumen" class="muted"></p>
       <p id="nota" class="nota" hidden></p>
-      <label class="nombre">
-        <span>Tu nombre</span>
-        <input id="nombre" maxlength="32" placeholder="Tu nombre en el juego" autocomplete="nickname" />
-      </label>
-      <button id="cambiar" class="btn" hidden></button>
-      <p id="ayuda" class="muted"></p>
+      <div id="yo" class="yo" hidden></div>
+      <p id="ayuda" class="ayuda"></p>
       <div id="lista"></div>
     </div>
     <p class="app-links">
       <a id="abrir-app" href="#">Abrir en la app</a> · <a href="https://github.com/AWI-St/albion-planner-datos/releases/latest">Descargar la app</a>
     </p>
-    <p id="aviso" class="aviso" hidden></p>
   </main>
-  <script src="config.js"></script>
-  <script src="apuntarse.js"></script>
+
+  <div id="hoja" class="hoja-fondo" hidden>
+    <div id="hoja-caja" class="hoja" role="dialog" aria-modal="true" aria-labelledby="hoja-titulo">
+      <strong id="hoja-titulo" class="hoja-titulo"></strong>
+      <label class="nombre">
+        <span>¿Cómo te llamas en el juego?</span>
+        <input id="nombre" maxlength="32" placeholder="Tu personaje" autocomplete="nickname" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
+      </label>
+      <div class="hoja-botones">
+        <button type="button" id="hoja-no" class="sec">Cancelar</button>
+        <button type="button" id="hoja-si" class="btn"></button>
+      </div>
+    </div>
+  </div>
+  <p id="aviso" class="aviso" role="status" hidden></p>
 </body>
 </html>

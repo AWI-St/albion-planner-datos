@@ -1,6 +1,10 @@
 // Página para apuntarse a una composición de Albion Planner sin tener la app.
 // El enlace es …/apuntarse/#<id>.<clave>: lo que va tras «#» no se envía a ningún servidor.
 // Todo lo que escriben otros se pinta como texto (textContent), nunca como HTML.
+//
+// Pensada para ir al grano: se pinta al momento lo último visto (si ya se abrió antes), un toque en
+// un sitio libre apunta (el nombre se pide solo la primera vez, ahí mismo) y el cambio se ve antes
+// de que conteste el servidor. La lista se refresca sola y solo se repinta si algo ha cambiado.
 (() => {
   'use strict';
   const CFG = window.ALBION_CONFIG || {};
@@ -10,23 +14,22 @@
 
   $('abrir-app').href = `es.albionplanner.app://apuntarse/${location.hash}`;
 
-  if (!m) {
-    estado.textContent = 'Enlace incompleto. Pide al organizador que te lo vuelva a enviar.';
-    return;
-  }
-  if (!CFG.url || !CFG.key) {
-    estado.textContent = 'Los enlaces para apuntarse estarán disponibles pronto.';
-    return;
-  }
+  const fallo = (t) => {
+    estado.className = 'fallo';
+    estado.textContent = t;
+    estado.hidden = false;
+    $('app').hidden = true;
+  };
+  if (!m) return fallo('Este enlace está incompleto. Pide al organizador que te lo vuelva a pasar.');
+  if (!CFG.url || !CFG.key) return fallo('Los enlaces para apuntarse estarán disponibles pronto.');
   const [, id, clave] = m;
 
-  // Id aleatorio de este navegador: ocupa un hueco y solo puede cambiar el suyo.
+  // Id aleatorio de este navegador: ocupa un sitio y solo puede cambiar el suyo.
   let dispositivo = localStorage.getItem('albion.dispositivo.v1');
   if (!dispositivo) localStorage.setItem('albion.dispositivo.v1', (dispositivo = crypto.randomUUID()));
-  const nombre = $('nombre');
-  nombre.value = localStorage.getItem('albion.apuntarse.nombre.v1') || '';
-  nombre.addEventListener('change', () => localStorage.setItem('albion.apuntarse.nombre.v1', nombre.value.trim()));
-  nombre.addEventListener('input', () => vista && pintar(vista));
+  const NOMBRE = 'albion.apuntarse.nombre.v1';
+  const CACHE = `albion.apuntarse.vista.${id}`;
+  const miNombre = () => (localStorage.getItem(NOMBRE) || '').trim();
 
   async function rpc(fn, args) {
     let r;
@@ -37,10 +40,15 @@
         body: JSON.stringify(args),
       });
     } catch {
-      throw new Error('Sin conexión. Prueba otra vez.');
+      throw new Error('No hay conexión. Prueba otra vez en un momento.');
     }
     const text = await r.text();
-    const data = text ? JSON.parse(text) : null;
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      /* respuesta rara */
+    }
     if (!r.ok) throw new Error((data && data.message) || 'Algo ha fallado. Prueba otra vez.');
     return data;
   }
@@ -51,7 +59,7 @@
     a.textContent = t;
     a.hidden = false;
     clearTimeout(avisoT);
-    avisoT = setTimeout(() => (a.hidden = true), 3000);
+    avisoT = setTimeout(() => (a.hidden = true), 3500);
   }
 
   const el = (tag, cls, text) => {
@@ -65,66 +73,185 @@
     const img = el('img');
     img.src = `https://render.albiononline.com/v1/item/${encodeURIComponent(e ? `${i}@${e}` : i)}.png?size=64`;
     img.alt = '';
-    img.loading = 'lazy';
+    img.width = img.height = 40;
+    img.decoding = 'async';
     return img;
   };
-  const fecha = (iso) => new Date(iso).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const cuando = (iso) => {
+    const d = new Date(iso);
+    const dia = d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+    return `${dia} a las ${d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`;
+  };
   const color = (c) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : '#cccccc');
+  const buildDe = (v, hueco) => v.datos.builds.find((b) => b.id === hueco.split(':')[0]);
+  const sitio = (v, hueco) => {
+    const b = buildDe(v, hueco);
+    if (!b) return 'tu sitio';
+    const g = v.datos.grupos[b.grupo];
+    return g && g.nombre ? `${b.nombre} (${g.nombre})` : b.nombre;
+  };
 
   let vista = null;
+  let firma = '';
   let ocupado = false;
+
+  // ---------- datos ----------
+
+  function poner(v, desdeCache) {
+    const f = JSON.stringify(v);
+    if (f === firma) return;
+    firma = f;
+    vista = v;
+    if (!desdeCache) {
+      try {
+        localStorage.setItem(CACHE, f);
+      } catch {
+        /* sin espacio: da igual */
+      }
+    }
+    pintar();
+  }
 
   async function cargar() {
     try {
-      vista = await rpc('ver_convocatoria', { p_id: id, p_clave: clave, p_dispositivo: dispositivo });
-      pintar(vista);
+      poner(await rpc('ver_convocatoria', { p_id: id, p_clave: clave, p_dispositivo: dispositivo }), false);
     } catch (e) {
-      if (!vista) estado.textContent = /no válido/.test(e.message) ? 'Este enlace no existe o lo han cambiado. Pide el enlace nuevo al organizador.' : e.message;
+      if (/no válido/.test(e.message)) {
+        localStorage.removeItem(CACHE);
+        fallo('Este enlace ya no existe o el organizador lo ha cambiado. Pídele el nuevo.');
+      } else if (!vista) fallo(e.message);
     }
   }
 
-  async function accion(fn, args, ok) {
+  // Cambia la lista al momento y luego lo confirma con el servidor (si falla, se vuelve a lo real).
+  async function accion(fn, args, provisional, ok) {
     if (ocupado) return;
     ocupado = true;
+    const antes = vista;
+    if (provisional) {
+      vista = provisional;
+      pintar();
+    }
     try {
       await rpc(fn, args);
       aviso(ok);
     } catch (e) {
+      vista = antes;
+      pintar();
       aviso(e.message);
     } finally {
       ocupado = false;
+      firma = '';
       await cargar();
     }
   }
 
-  function apuntar(hueco) {
-    const n = nombre.value.trim();
-    if (!n) {
-      aviso('Escribe primero tu nombre');
-      nombre.focus();
-      return;
-    }
-    localStorage.setItem('albion.apuntarse.nombre.v1', n);
-    const yaEstaba = vista.apuntados.some((a) => a.mio);
-    accion('apuntarse', { p_id: id, p_clave: clave, p_hueco: hueco, p_nombre: n, p_dispositivo: dispositivo }, yaEstaba ? 'Te has cambiado de hueco' : 'Te has apuntado');
+  function apuntar(hueco, nombre) {
+    localStorage.setItem(NOMBRE, nombre);
+    const mio = vista.apuntados.find((a) => a.mio);
+    const otros = vista.apuntados.filter((a) => !a.mio);
+    const provisional = { ...vista, apuntados: [...otros, { hueco, nombre, mio: true, pendiente: true }] };
+    const ok =
+      mio && mio.hueco === hueco ? `Ahora sales como «${nombre}».` : mio ? `Te has cambiado a ${sitio(vista, hueco)}.` : `¡Listo! Vas de ${sitio(vista, hueco)}.`;
+    accion('apuntarse', { p_id: id, p_clave: clave, p_hueco: hueco, p_nombre: nombre, p_dispositivo: dispositivo }, provisional, ok);
   }
 
-  function pintar(v) {
+  function quitarme() {
+    const provisional = { ...vista, apuntados: vista.apuntados.filter((a) => !a.mio) };
+    accion('desapuntarse', { p_id: id, p_clave: clave, p_dispositivo: dispositivo }, provisional, 'Te has quitado. Tu sitio queda libre.');
+  }
+
+  // ---------- hoja para el nombre ----------
+
+  let alAceptar = null;
+  function pedirNombre(titulo, boton, hecho) {
+    $('hoja-titulo').textContent = titulo;
+    $('hoja-si').textContent = boton;
+    const input = $('nombre');
+    input.value = miNombre();
+    alAceptar = hecho;
+    $('hoja').hidden = false;
+    setTimeout(() => input.focus(), 50);
+  }
+  const cerrarHoja = () => {
+    $('hoja').hidden = true;
+    alAceptar = null;
+  };
+  $('hoja-no').onclick = cerrarHoja;
+  $('hoja').onclick = (e) => e.target === $('hoja') && cerrarHoja();
+  // Sin <form>: la política de seguridad de la página (form-action 'none') bloquea enviarlos.
+  const aceptar = () => {
+    const n = $('nombre').value.trim();
+    if (!n) {
+      $('nombre').focus();
+      return;
+    }
+    const f = alAceptar;
+    cerrarHoja();
+    if (f) f(n);
+  };
+  $('hoja-si').onclick = aceptar;
+  $('nombre').addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), aceptar()));
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && !$('hoja').hidden && cerrarHoja());
+
+  function tocarLibre(hueco) {
+    const n = miNombre();
+    if (n) return apuntar(hueco, n);
+    pedirNombre(`Apuntarte de ${sitio(vista, hueco)}`, 'Apuntarme', (nombre) => apuntar(hueco, nombre));
+  }
+
+  // ---------- pintar ----------
+
+  function pintar() {
+    const v = vista;
     estado.hidden = true;
     $('app').hidden = false;
     document.title = `${v.datos.nombre} · Apuntarse`;
     $('titulo').textContent = v.datos.nombre;
-    $('caduca').textContent = v.abierta ? `Abierto hasta el ${fecha(v.caduca)}` : 'El organizador ha cerrado las inscripciones.';
+
+    const total = v.datos.builds.reduce((s, b) => s + Math.max(1, b.cantidad), 0);
+    const libres = Math.max(0, total - v.apuntados.length);
+    const quedan = libres === 0 ? 'No quedan sitios libres' : libres === 1 ? 'Queda 1 sitio libre' : `Quedan ${libres} sitios libres de ${total}`;
+    $('resumen').textContent = v.abierta ? `${quedan} · Cierra el ${cuando(v.caduca)}` : 'El organizador ha cerrado las inscripciones.';
     $('nota').hidden = !v.datos.nota;
     $('nota').textContent = v.datos.nota || '';
-    const mio = v.apuntados.find((a) => a.mio);
-    $('ayuda').textContent = !v.abierta ? '' : mio ? 'Toca otro hueco libre para cambiarte.' : 'Toca un hueco libre para apuntarte.';
 
-    const cambiar = $('cambiar');
-    const n = nombre.value.trim();
-    cambiar.hidden = !(mio && n && n !== mio.nombre && v.abierta);
-    cambiar.textContent = `Cambiar mi nombre a «${n}»`;
-    cambiar.onclick = () => apuntar(mio.hueco);
+    // Tu sitio, arriba del todo.
+    const mio = v.apuntados.find((a) => a.mio);
+    const yo = $('yo');
+    yo.replaceChildren();
+    yo.hidden = !mio;
+    if (mio) {
+      const t = el('p', 'yo-texto');
+      t.append(el('span', 'yo-check', '✓'), ' Vas de ', el('strong', null, sitio(v, mio.hueco)), ' como ', el('strong', null, mio.nombre));
+      yo.append(t);
+      if (v.abierta) {
+        const bs = el('div', 'yo-botones');
+        const cn = el('button', 'sec', 'Cambiar nombre');
+        cn.onclick = () => pedirNombre('Cambiar tu nombre', 'Guardar', (n) => apuntar(mio.hueco, n));
+        const q = el('button', 'sec peligro', 'Quitarme');
+        q.onclick = quitarme;
+        bs.append(cn, q);
+        yo.append(bs);
+      }
+    }
+
+    const ayuda = $('ayuda');
+    ayuda.replaceChildren();
+    if (v.abierta) {
+      if (mio) ayuda.textContent = '¿Prefieres otro rol? Toca un sitio libre y te cambias.';
+      else if (libres === 0) ayuda.textContent = 'Está todo cogido. Si alguien se quita, aparecerá aquí.';
+      else {
+        const n = miNombre();
+        ayuda.append(n ? 'Toca un sitio libre y listo. Te apuntas como ' : 'Toca un sitio libre para apuntarte.');
+        if (n) {
+          ayuda.append(el('strong', null, n), ' · ');
+          const c = el('button', 'enlace', 'cambiar');
+          c.onclick = () => pedirNombre('¿Cómo te llamas en el juego?', 'Guardar', (nn) => (localStorage.setItem(NOMBRE, nn), pintar()));
+          ayuda.append(c);
+        }
+      }
+    }
 
     const ocupados = new Map(v.apuntados.map((a) => [a.hueco, a]));
     const lista = $('lista');
@@ -150,21 +277,16 @@
             const h = `${b.id}:${i}`;
             const a = ocupados.get(h);
             if (a) {
-              const fila = el('div', `hueco ocupado${a.mio ? ' mio' : ''}`);
-              const quien = el('span', null, a.nombre);
-              if (a.mio) quien.append(' ', el('em', null, '(tú)'));
-              fila.append(quien);
-              if (a.mio && v.abierta) {
-                const q = el('button', 'quitar', 'Quitarme');
-                q.onclick = () => accion('desapuntarse', { p_id: id, p_clave: clave, p_dispositivo: dispositivo }, 'Te has quitado');
-                fila.append(q);
-              }
+              const fila = el('div', `hueco ocupado${a.mio ? ' mio' : ''}${a.pendiente ? ' pendiente' : ''}`);
+              fila.append(el('span', null, a.nombre));
+              if (a.mio) fila.append(el('em', null, a.pendiente ? 'apuntando…' : 'tú'));
               caja.append(fila);
             } else if (v.abierta) {
-              const libre = el('button', 'hueco libre', 'Libre · apuntarme');
-              libre.onclick = () => apuntar(h);
+              const libre = el('button', 'hueco libre');
+              libre.append(el('span', null, 'Libre'), el('span', 'pillo', mio ? 'Cambiarme aquí' : 'Apuntarme'));
+              libre.onclick = () => tocarLibre(h);
               caja.append(libre);
-            } else caja.append(el('div', 'hueco libre', 'Libre'));
+            } else caja.append(el('div', 'hueco libre cerrado', 'Libre'));
           }
           sec.append(caja);
         });
@@ -172,6 +294,15 @@
     });
   }
 
+  // Lo último visto, al instante; luego lo real.
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE) || 'null');
+    if (c && c.datos) poner(c, true);
+  } catch {
+    /* nada */
+  }
   cargar();
-  setInterval(() => document.visibilityState === 'visible' && cargar(), 8000);
+  const refrescar = () => document.visibilityState === 'visible' && !ocupado && $('hoja').hidden && cargar();
+  setInterval(refrescar, 8000);
+  document.addEventListener('visibilitychange', refrescar);
 })();
