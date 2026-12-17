@@ -1,4 +1,4 @@
-// Catálogo reducido de objetos para la app (equipo de combate, consumibles y monturas), a partir de
+// Catálogo reducido de objetos para la app (equipo de combate y de recolección, consumibles, pescado y monturas), a partir de
 // los volcados de ao-bin-dumps. Lo usan la tarea semanal de GitHub y scripts/build-catalog.mjs.
 
 /** @param {any} itemsDump contenido de ao-bin-dumps/items.json  @param {any[]} formatted ao-bin-dumps/formatted/items.json */
@@ -15,9 +15,11 @@ export function buildCatalog(itemsDump, formatted) {
   const COLLECTIONS = ['weapon', 'transformationweapon', 'equipmentitem', 'consumableitem', 'mount'];
   const SLOTS = new Set(['mainhand', 'offhand', 'head', 'armor', 'shoes', 'cape', 'potion', 'food', 'mount']);
 
-  // Categorías de tienda que no son equipo de combate.
+  // Categorías de tienda que no se usan en builds.
   // Ojo: no excluir "head" (es la categoría de casi todos los cascos).
-  const EXCLUDED_SHOP = new Set(['vanity', 'gathering', 'crafting']);
+  // «gathering» (gorros, botas, atuendos, mochilas y herramientas de recolección) y el pescado para comer
+  // (que va en «crafting») sí entran: hay builds que los usan.
+  const EXCLUDED_SHOP = new Set(['vanity', 'crafting']);
   const EXCLUDED_SUB = new Set(['guilds']);
 
   function asArray(x) {
@@ -30,11 +32,23 @@ export function buildCatalog(itemsDump, formatted) {
     'T7_2H_IRONGAUNTLETS_HELL', 'T8_2H_IRONGAUNTLETS_HELL', 'UNIQUE_MOUNT_GIANTSTAG_FOUNDER_EPIC',
   ]);
 
+  // Pescado crudo que se come (va en la ranura de comida).
+  function isFish(it) {
+    return it['@slottype'] === 'food' && it['@shopsubcategory1'] === 'fish';
+  }
+
+  // Categoría con la que se agrupa en el buscador: la de recolección lleva delante «gathering_».
+  function categoryOf(it) {
+    const c = it['@shopsubcategory1'];
+    return it['@shopcategory'] === 'gathering' ? `gathering_${c}` : c;
+  }
+
   function excluded(it) {
     const id = it['@uniquename'];
     if (NO_ICON.has(id)) return true;
     if (/TEST|PROTOTYPE|GAMEMASTER|VANITY|_NONTRADABLE|TELLAFRIEND/.test(id)) return true;
-    if (EXCLUDED_SHOP.has(it['@shopcategory'])) return true;
+    if (EXCLUDED_SHOP.has(it['@shopcategory']) && !isFish(it)) return true;
+    // Cebos y demás de recolección que no van en ninguna ranura ya quedan fuera por la ranura.
     if (EXCLUDED_SUB.has(it['@shopsubcategory1'])) return true;
     // UNIQUE_* son cosméticos, salvo algunas monturas raras.
     if (id.startsWith('UNIQUE_') && it['@slottype'] !== 'mount') return true;
@@ -64,7 +78,7 @@ export function buildCatalog(itemsDump, formatted) {
         id,
         s: slot,
         t: Number(it['@tier']),
-        c: it['@shopsubcategory1'],
+        c: categoryOf(it),
         es: name.es ?? name.en,
         en: name.en ?? name.es,
       };
