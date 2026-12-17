@@ -371,6 +371,8 @@
     $('app').hidden = false;
     document.title = `${v.datos.nombre} · Apuntarse`;
     $('titulo').textContent = v.datos.nombre;
+    $('titular').hidden = !v.datos.titular;
+    $('titular').textContent = v.datos.titular || '';
 
     const total = v.datos.builds.reduce((s, b) => s + Math.max(1, b.cantidad), 0);
     const libres = Math.max(0, total - v.apuntados.length);
