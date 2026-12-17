@@ -1,5 +1,4 @@
-// Cloudflare: sirve las páginas fijas de web/ y, en /api/jugador, comprueba si un nombre existe en
-// Albion. La página de apuntarse no puede preguntarle a Albion directamente (su API no lo permite
+// Cloudflare Pages (función en /api/jugador): comprueba si un nombre existe en Albion. La página de apuntarse no puede preguntarle a Albion directamente (su API no lo permite
 // desde otra web), así que pregunta aquí. Solo lectura, sin guardar nada.
 //
 //   GET /api/jugador?nombre=Pepe  ->  { "encontrado": true, "servidores": ["europa"] }
@@ -49,17 +48,10 @@ async function jugador(url, ctx) {
   return resp;
 }
 
-export default {
-  async fetch(req, env, ctx) {
-    const url = new URL(req.url);
-    if (url.pathname === '/api/jugador' && req.method === 'GET') {
-      try {
-        return await jugador(url, ctx);
-      } catch {
-        return json({ encontrado: false, error: true });
-      }
-    }
-    if (url.pathname.startsWith('/api/')) return new Response('No encontrado', { status: 404 });
-    return env.ASSETS.fetch(req);
-  },
-};
+export async function onRequestGet(ctx) {
+  try {
+    return await jugador(new URL(ctx.request.url), ctx);
+  } catch {
+    return json({ encontrado: false, error: true });
+  }
+}
