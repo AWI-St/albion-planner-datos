@@ -1,9 +1,11 @@
-// Cloudflare Pages (POST /api/discord): los comandos de barra del bot de Discord.
+// Cloudflare Pages (POST /api/discord): comandos y botones del bot de Discord.
 // En el Discord Developer Portal, «Interactions Endpoint URL» = https://albion-planner.pages.dev/api/discord
 //
-//   /startraid <código>  vincula al canal (o hilo) la raid cuyo código enseña la app. El bot pone ahí la
-//                        lista de roles y la mantiene al día; avisa antes de la raid y publica el informe.
-import { discord, editarRespuesta, mensajeRaid, rpc } from '../../../lib/discord.js';
+//   /startraid <código> [rol]  publica en el canal la raid cuyo código enseña la app, con un ping al rol,
+//                              y abre un hilo (si se escribe dentro de un hilo, usa ese) donde se avisa
+//                              del estado y sale el informe.
+//   Botones: «Apuntarme» (menú con los roles libres) y «Quitarme».
+import { anunciar, corta, discord, editarRespuesta, huecos, pintar, rpc, UUID } from '../../../lib/discord.js';
 
 const hex = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
 
@@ -24,7 +26,98 @@ async function firmaValida(request, cuerpo, clavePublica) {
 }
 
 const responder = (d) => new Response(JSON.stringify(d), { headers: { 'Content-Type': 'application/json' } });
-const SOLO_TU = 64; // mensaje que solo ve quien escribió el comando
+const SOLO_TU = 64; // mensaje que solo ve quien escribió el comando o pulsó el botón
+const HILOS = [10, 11, 12]; // tipos de canal que son hilos
+
+const usuarioDe = (i) => (i.member && i.member.user) || i.user || {};
+const nombreDe = (i) => {
+  const u = usuarioDe(i);
+  return String((i.member && i.member.nick) || u.global_name || u.username || 'Jugador').slice(0, 32);
+};
+const fechaHilo = (iso) =>
+  new Date(iso).toLocaleString('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+
+const SIN_PERMISO =
+  'No puedo escribir aquí. Dale al bot permiso para ver el canal, enviar mensajes, crear hilos públicos, enviar mensajes en hilos, insertar enlaces ' +
+  'y mencionar roles.';
+
+async function startraid(env, i) {
+  const opcion = (n) => (i.data.options || []).find((o) => o.name === n)?.value;
+  const codigo = Number(opcion('codigo'));
+  const rol = opcion('rol') ? String(opcion('rol')) : null;
+  const usuario = usuarioDe(i).id;
+  const canal = i.channel_id;
+  const esHilo = HILOS.includes(i.channel && i.channel.type);
+  const nombreCanal = i.channel && i.channel.name ? `#${i.channel.name}` : 'un canal de Discord';
+  try {
+    const v = await rpc(env, 'bot_vincular', { p_codigo: codigo, p_canal: canal, p_canal_nombre: nombreCanal, p_discord: usuario, p_rol: rol, p_hilo: esHilo ? canal : null });
+    if (!v || v.error) return void (await editarRespuesta(i.token, { content: (v && v.error) || 'No se pudo vincular.' }));
+    try {
+      await pintar(env, v, true);
+      if (!esHilo) {
+        const d = v.datos || {};
+        const hilo = await discord(env, 'POST', `/channels/${canal}/messages/${v.mensajes[0]}/threads`, {
+          name: corta(`${d.nombre || 'Raid'}${d.hora ? ` · ${fechaHilo(d.hora)}` : ''}`, 100),
+          auto_archive_duration: 1440,
+        });
+        v.hilo = hilo.id;
+        await rpc(env, 'bot_guardar', { p_id: v.id, p_cambios: { hilo: hilo.id } });
+      }
+      await anunciar(env, v);
+    } catch (e) {
+      const sinPermiso = e.estado === 403 || e.estado === 50001 || e.estado === 50013;
+      return void (await editarRespuesta(i.token, { content: sinPermiso ? SIN_PERMISO : 'Discord no me deja publicar ahora mismo. Prueba otra vez en un momento.' }));
+    }
+    await editarRespuesta(i.token, {
+      content: `Hecho: «${(v.datos && v.datos.nombre) || 'la raid'}» está en ${nombreCanal}${esHilo ? '' : ' con su hilo'}. La lista se actualiza sola; en el hilo se avisa 15 minutos antes, al iniciarla y al finalizarla, y sale el informe.`,
+    });
+  } catch {
+    await editarRespuesta(i.token, { content: 'Algo ha fallado. Prueba otra vez en un momento.' });
+  }
+}
+
+/** «Apuntarme»: menú (solo para quien lo pulsa) con los roles libres, por bloques de 25. */
+async function menuApuntarse(env, i, id) {
+  const v = await rpc(env, 'bot_ver', { p_id: id }).catch(() => null);
+  if (!v || !v.canal) return editarRespuesta(i.token, { content: 'Esta raid ya no está en Discord.' });
+  if (!v.abierta) return editarRespuesta(i.token, { content: 'Las inscripciones están cerradas.' });
+  const yo = usuarioDe(i).id;
+  const libres = huecos(v).filter((h) => !h.quien || h.quien.discord === yo);
+  const opciones = libres.map((h) => ({
+    label: corta(`${h.n}. ${h.build.nombre}${h.quien ? ' (el tuyo)' : ''}`, 100),
+    description: corta((h.build.piezas || []).join(' · ') || ' ', 100),
+    value: h.hueco,
+  }));
+  const menus = [];
+  for (let k = 0; k < opciones.length && menus.length < 4; k += 25)
+    menus.push({
+      type: 1,
+      components: [{ type: 3, custom_id: `sel:${id}:${menus.length}`, placeholder: menus.length ? 'Más roles…' : 'Elige tu rol', options: opciones.slice(k, k + 25) }],
+    });
+  menus.push({ type: 1, components: [{ type: 2, style: 2, label: 'Al banquillo', custom_id: `ban:${id}` }] });
+  return editarRespuesta(i.token, {
+    content: libres.length ? '¿Qué vas a llevar?' : 'No quedan roles libres: puedes ir al banquillo y el caller te coloca.',
+    components: menus,
+  });
+}
+
+async function apuntar(env, i, id, hueco) {
+  const r = await rpc(env, 'bot_apuntar', { p_id: id, p_discord: usuarioDe(i).id, p_nombre: nombreDe(i), p_hueco: hueco, p_texto: '' }).catch(() => null);
+  if (!r || r.error) return editarRespuesta(i.token, { content: (r && r.error) || 'Algo ha fallado. Prueba otra vez.', components: [] });
+  const v = await rpc(env, 'bot_ver', { p_id: id });
+  const h = hueco && huecos(v).find((x) => x.hueco === hueco);
+  await editarRespuesta(i.token, {
+    content: h ? `Apuntado como **${r.nombre}** en ${h.n}. ${h.build.nombre}.` : `**${r.nombre}** al banquillo: el caller te colocará.`,
+    components: [],
+  });
+  await pintar(env, v).catch(() => undefined);
+}
+
+async function quitar(env, i, id) {
+  const r = await rpc(env, 'bot_quitar', { p_id: id, p_discord: usuarioDe(i).id }).catch(() => null);
+  await editarRespuesta(i.token, { content: r && r.quitado ? 'Te he quitado de la raid.' : 'No estabas apuntado.' });
+  if (r && r.quitado) await pintar(env, await rpc(env, 'bot_ver', { p_id: id })).catch(() => undefined);
+}
 
 export async function onRequestPost({ request, env, waitUntil }) {
   const cuerpo = await request.text();
@@ -33,36 +126,28 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (i.type === 1) return responder({ type: 1 }); // Discord comprueba que estamos vivos
 
   if (i.type === 2 && i.data && i.data.name === 'startraid') {
-    const codigo = Number((i.data.options || []).find((o) => o.name === 'codigo')?.value);
-    const usuario = (i.member && i.member.user && i.member.user.id) || (i.user && i.user.id);
-    const canal = i.channel_id;
-    const nombreCanal = i.channel && i.channel.name ? `#${i.channel.name}` : 'un canal de Discord';
-    waitUntil(
-      (async () => {
-        try {
-          const v = await rpc(env, 'bot_vincular', { p_codigo: codigo, p_canal: canal, p_canal_nombre: nombreCanal, p_discord: usuario });
-          if (!v || v.error) return void (await editarRespuesta(i.token, { content: (v && v.error) || 'No se pudo vincular.' }));
-          let m;
-          try {
-            m = await discord(env, 'POST', `/channels/${canal}/messages`, mensajeRaid(v));
-          } catch (e) {
-            const sinPermiso = e.estado === 403 || e.estado === 50001;
-            return void (await editarRespuesta(i.token, {
-              content: sinPermiso
-                ? 'No puedo escribir aquí. Dale al bot permiso para ver el canal, enviar mensajes (también en hilos) e insertar enlaces.'
-                : 'Discord no me deja publicar ahora mismo. Prueba otra vez en un momento.',
-            }));
-          }
-          await rpc(env, 'bot_guardar_mensaje', { p_id: v.id, p_canal: canal, p_mensaje: m.id });
-          await editarRespuesta(i.token, {
-            content: `Hecho: «${(v.datos && v.datos.nombre) || 'la raid'}» queda vinculada a ${nombreCanal}. La lista se actualiza sola, aviso 15 minutos antes si tiene hora y el informe saldrá aquí.`,
-          });
-        } catch {
-          await editarRespuesta(i.token, { content: 'Algo ha fallado. Prueba otra vez en un momento.' });
-        }
-      })(),
-    );
+    waitUntil(startraid(env, i));
     return responder({ type: 5, data: { flags: SOLO_TU } }); // «pensando…» mientras tanto
+  }
+
+  if (i.type === 3 && i.data) {
+    const [accion, id] = String(i.data.custom_id || '').split(':');
+    if (!UUID.test(id || '')) return responder({ type: 4, data: { content: 'Botón no válido.', flags: SOLO_TU } });
+    const seguro = (p) => p.catch(() => editarRespuesta(i.token, { content: 'Algo ha fallado. Prueba otra vez.', components: [] }));
+    if (accion === 'apu') {
+      waitUntil(seguro(menuApuntarse(env, i, id)));
+      return responder({ type: 5, data: { flags: SOLO_TU } });
+    }
+    if (accion === 'qui') {
+      waitUntil(seguro(quitar(env, i, id)));
+      return responder({ type: 5, data: { flags: SOLO_TU } });
+    }
+    // Del menú (mensaje que solo ve quien lo pulsó): se cambia ese mismo mensaje.
+    if (accion === 'sel' || accion === 'ban') {
+      const hueco = accion === 'sel' ? String((i.data.values || [])[0] || '') : null;
+      waitUntil(seguro(apuntar(env, i, id, hueco)));
+      return responder({ type: 6 });
+    }
   }
   return responder({ type: 4, data: { content: 'No conozco ese comando.', flags: SOLO_TU } });
 }

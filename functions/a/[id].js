@@ -1,12 +1,12 @@
 // Cloudflare Pages (/a/<id>#<clave>): el enlace para apuntarse a una raid.
 // Discord, WhatsApp… piden esta página sin lo que va tras «#» y enseñan la tarjeta (título, sitios
-// libres, reparto y hora). El navegador de quien lo abre salta a /apuntarse/ con la clave, que nunca
+// libres, reparto, hora de salida y lugar). El navegador de quien lo abre salta a /apuntarse/ con la clave, que nunca
 // llega al servidor.
 import { rpc, UUID, WEB } from '../../lib/discord.js';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fecha = (iso) =>
-  new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' }).format(new Date(iso));
+  new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date(iso));
 
 export async function onRequestGet({ params }) {
   const id = String(params.id || '');
@@ -23,7 +23,8 @@ export async function onRequestGet({ params }) {
   if (t) {
     partes.push(t.abierta ? `${Math.max(0, t.total - t.apuntados)} de ${t.total} sitios libres` : 'Inscripciones cerradas');
     partes.push(t.reparto === 'split' ? 'Split de loot' : 'Reequipo');
-    if (t.hora) partes.push(`Raid el ${fecha(t.hora)} (hora de España)`);
+    if (t.hora) partes.push(`Salida el ${fecha(t.hora)} UTC`);
+    if (t.lugar) partes.push(`desde ${String(t.lugar).slice(0, 60)}`);
   }
   const descripcion = partes.length ? partes.join(' · ') : 'Elige tu rol en la party de Albion Online.';
   const nonce = crypto.randomUUID().replace(/-/g, '');

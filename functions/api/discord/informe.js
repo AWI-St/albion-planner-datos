@@ -1,5 +1,5 @@
 // Cloudflare Pages (POST /api/discord/informe {id, clave}): publica el enlace al informe web de una raid
-// en el canal de Discord al que está vinculada. Solo con la clave del informe.
+// en el hilo de Discord de su raid. Solo con la clave del informe.
 import { CORS, discord, json, preflight, rpc, UUID, WEB } from '../../../lib/discord.js';
 
 export const onRequestOptions = preflight;
@@ -15,7 +15,7 @@ export async function onRequestPost({ request, env }) {
   const clave = String(d.clave || '');
   if (!UUID.test(id) || !/^[0-9a-f]{48}$/i.test(clave)) return json({ error: 'Petición no válida' }, 400, CORS);
   const i = await rpc(env, 'bot_informe', { p_id: id, p_clave: clave }).catch(() => null);
-  if (!i || !i.canal) return json({ error: 'La raid no está vinculada a ningún canal de Discord' }, 404, CORS);
+  if (!i || !i.canal) return json({ error: 'La raid no está en Discord' }, 404, CORS);
   const url = `${WEB}/informe/#${id}.${clave}`;
   try {
     await discord(env, 'POST', `/channels/${i.canal}/messages`, {

@@ -8,10 +8,13 @@ export async function onRequestGet({ env }) {
     await discord(env, 'PUT', `/applications/${APP_DISCORD}/commands`, [
       {
         name: 'startraid',
-        description: 'Vincula una raid de Albion Planner a este canal o hilo',
+        description: 'Publica aquí una raid de Albion Planner, con ping y un hilo para apuntarse',
         contexts: [0],
         integration_types: [0],
-        options: [{ type: 4, name: 'codigo', description: 'El número que te da la app (1 a 999)', required: true, min_value: 1, max_value: 999 }],
+        options: [
+          { type: 4, name: 'codigo', description: 'El número que te da la app (1 a 9999)', required: true, min_value: 1, max_value: 9999 },
+          { type: 8, name: 'rol', description: 'Rol al que hacer ping (por ejemplo @CTA)', required: false },
+        ],
       },
     ]);
     return json({ ok: true, comando: '/startraid' });

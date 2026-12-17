@@ -376,11 +376,17 @@
     const libres = Math.max(0, total - v.apuntados.length);
     const quedan = libres === 0 ? 'No quedan sitios libres' : libres === 1 ? 'Queda 1 sitio libre' : `Quedan ${libres} sitios libres de ${total}`;
     $('resumen').textContent = v.abierta ? `${quedan} · Cierra el ${cuando(v.caduca)}` : 'El organizador ha cerrado las inscripciones.';
-    $('reparto').hidden = !v.datos.reparto && !v.datos.hora;
-    const cuando = v.datos.hora
-      ? `Raid: ${new Date(v.datos.hora).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} · `
+    $('reparto').hidden = !v.datos.reparto && !v.datos.hora && !v.datos.lugar;
+    const salida = v.datos.hora || v.datos.lugar
+      ? `Salida: ${[
+          v.datos.hora &&
+            `${new Date(v.datos.hora).toLocaleString('es-ES', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} UTC`,
+          v.datos.lugar,
+        ]
+          .filter(Boolean)
+          .join(' · ')} · `
       : '';
-    $('reparto').textContent = cuando + (v.datos.reparto === 'split' ? 'Reparto: split de loot (a partes iguales)' : 'Reparto: reequipo (se repone lo que pierdas)');
+    $('reparto').textContent = salida + (v.datos.reparto === 'split' ? 'Reparto: split de loot (a partes iguales)' : 'Reparto: reequipo (se repone lo que pierdas)');
     $('nota').hidden = !v.datos.nota;
     $('nota').textContent = v.datos.nota || '';
 
