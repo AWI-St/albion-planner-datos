@@ -1,0 +1,33 @@
+[hidden] { display: none !important; }
+main { padding-top: 22px; padding-bottom: 40px; }
+.eyebrow { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: #9a9ca5; margin: 0; }
+h1 { margin: 4px 0 2px; font-size: 28px; line-height: 1.2; }
+h2 { margin: 26px 0 8px; font-size: 18px; border-bottom: 1px solid rgba(255,255,255,.1); padding-bottom: 6px; }
+.sub { margin: 0 0 14px; color: #9a9ca5; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tile { padding: 10px 6px; border-radius: 12px; background: rgba(255,255,255,.06); text-align: center; }
+.tile b { display: block; font-size: 20px; }
+.tile span { font-size: 12px; color: #9a9ca5; }
+.aviso { padding: 10px 12px; border-radius: 12px; background: rgba(255,181,71,.1); border: 1px solid rgba(255,181,71,.35); margin: 10px 0; }
+.muerte { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.muerte strong { display: block; }
+.peq { font-size: 13px; color: #9a9ca5; margin: 2px 0; }
+.revisar { color: #ff8a3d; }
+.build { color: #e0a830; }
+.fila { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.fila .q { font-size: 13px; color: #9a9ca5; }
+.total { font-weight: 700; font-size: 17px; margin-top: 10px; }
+.split { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; }
+.split .v { text-align: right; font-weight: 600; }
+.porjugador { margin: 14px 0 4px; padding: 14px; border-radius: 14px; text-align: center; background: rgba(255,181,71,.1); border: 1px solid rgba(255,181,71,.35); }
+.porjugador b { display: block; font-size: 26px; color: #ffb547; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 7px 4px; border-bottom: 1px solid rgba(255,255,255,.08); text-align: center; }
+th:first-child, td:first-child { text-align: left; }
+th { color: #9a9ca5; font-weight: 600; font-size: 13px; }
+tr.fuera td { color: #6f717a; }
+.etq { font-size: 12px; color: #6f717a; margin-left: 4px; }
+.pj { margin: 12px 0; }
+.pj ul { margin: 4px 0 0; padding-left: 18px; }
+.leyenda { font-size: 13px; color: #9a9ca5; margin-top: 8px; }
+.pie { margin-top: 30px; font-size: 13px; color: #6f717a; }

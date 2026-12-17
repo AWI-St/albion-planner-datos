@@ -164,6 +164,8 @@
       await rpc(fn, args);
       aviso(ok);
       if (luego) luego();
+      // Si la raid está vinculada a Discord, el bot actualiza allí la lista.
+      fetch('/api/discord/actualizar', { method: 'POST', body: JSON.stringify({ id: args.p_id }) }).catch(() => undefined);
     } catch (e) {
       vista = antes;
       pintar();
@@ -374,8 +376,11 @@
     const libres = Math.max(0, total - v.apuntados.length);
     const quedan = libres === 0 ? 'No quedan sitios libres' : libres === 1 ? 'Queda 1 sitio libre' : `Quedan ${libres} sitios libres de ${total}`;
     $('resumen').textContent = v.abierta ? `${quedan} · Cierra el ${cuando(v.caduca)}` : 'El organizador ha cerrado las inscripciones.';
-    $('reparto').hidden = !v.datos.reparto;
-    $('reparto').textContent = v.datos.reparto === 'split' ? 'Reparto: split de loot (a partes iguales)' : 'Reparto: reequipo (se repone lo que pierdas)';
+    $('reparto').hidden = !v.datos.reparto && !v.datos.hora;
+    const cuando = v.datos.hora
+      ? `Raid: ${new Date(v.datos.hora).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} · `
+      : '';
+    $('reparto').textContent = cuando + (v.datos.reparto === 'split' ? 'Reparto: split de loot (a partes iguales)' : 'Reparto: reequipo (se repone lo que pierdas)');
     $('nota').hidden = !v.datos.nota;
     $('nota').textContent = v.datos.nota || '';
 
