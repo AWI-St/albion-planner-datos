@@ -55,3 +55,15 @@ input:focus { outline: none; border-color: #ffb547; }
 .hoja-botones .btn { flex: 2; margin: 0; padding: 12px; border-radius: 12px; }
 
 .aviso { position: fixed; left: 50%; bottom: 24px; z-index: 20; transform: translateX(-50%); width: max-content; max-width: 90vw; padding: 10px 16px; border-radius: 12px; background: #23252d; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+
+/* Entrar con Discord, debajo del nombre. */
+.discord-caja { margin-top: 14px; text-align: center; }
+.discord-caja .o { display: block; color: #9a9ca5; font-size: 13px; margin-bottom: 10px; }
+.discord { width: 100%; padding: 12px; border: 0; border-radius: 12px; background: #5865f2; color: #fff; font-weight: 700; }
+.discord:disabled, .btn:disabled { opacity: .6; }
+.pequeno { font-size: 13px; margin: 8px 0 0; }
+.sesion { margin-top: 20px; }
+
+/* ¿Seguro que te llamas así? */
+.confirma-texto { margin: 10px 0 0; }
+.confirma-nombre { margin-top: 12px; padding: 14px; border-radius: 12px; border: 1px solid #ffb547; background: rgba(255,181,71,.1); color: #ffd28a; font-size: 22px; font-weight: 800; letter-spacing: .04em; text-align: center; text-transform: uppercase; word-break: break-all; }

@@ -5,10 +5,32 @@
 // Pensada para ir al grano: se pinta al momento lo último visto (si ya se abrió antes), un toque en
 // un sitio libre apunta (el nombre se pide solo la primera vez, ahí mismo) y el cambio se ve antes
 // de que conteste el servidor. La lista se refresca sola y solo se repinta si algo ha cambiado.
+//
+// También se puede entrar con Discord (opcional): el nombre queda en la cuenta, la misma de la app.
+// Al volver de Discord la dirección trae la sesión tras «#»; se usa una vez para leer o crear el
+// perfil, se borra de la dirección al momento y no se guarda.
 (() => {
   'use strict';
   const CFG = window.ALBION_CONFIG || {};
   const $ = (id) => document.getElementById(id);
+  const VUELTA = 'albion.apuntarse.vuelta.v1';
+  const DISCORD = 'albion.apuntarse.discord.v1';
+
+  // ¿Volvemos de Discord? Recuperar el enlace de la convocatoria y quedarse con la sesión.
+  let vuelta = null;
+  let token = null;
+  if (/[#&](access_token|error)=/.test(location.hash)) {
+    const p = new URLSearchParams(location.hash.slice(1));
+    token = p.get('access_token');
+    try {
+      vuelta = JSON.parse(sessionStorage.getItem(VUELTA) || 'null');
+    } catch {
+      /* nada */
+    }
+    sessionStorage.removeItem(VUELTA);
+    history.replaceState(null, '', location.pathname + location.search + ((vuelta && vuelta.hash) || ''));
+    if (!token) vuelta = { ...(vuelta || {}), error: p.get('error_description') || 'No se pudo entrar con Discord.' };
+  }
   const m = /^#([0-9a-f-]{36})\.([0-9a-f]{48})$/i.exec(location.hash);
   const estado = $('estado');
 
@@ -164,12 +186,16 @@
   // ---------- hoja para el nombre ----------
 
   let alAceptar = null;
-  function pedirNombre(titulo, boton, hecho) {
+  let huecoPedido = null;
+  function pedirNombre(titulo, boton, hecho, valor, hueco) {
     $('hoja-titulo').textContent = titulo;
     $('hoja-si').textContent = boton;
     const input = $('nombre');
-    input.value = miNombre();
+    input.value = valor != null ? valor : miNombre();
     alAceptar = hecho;
+    huecoPedido = hueco == null ? null : hueco;
+    // CFG.discord: se activa cuando la dirección de esta página está permitida en Supabase (si no, Discord no vuelve aquí).
+    $('discord-caja').hidden = !CFG.discord || !!localStorage.getItem(DISCORD);
     $('hoja').hidden = false;
     setTimeout(() => input.focus(), 50);
   }
@@ -179,16 +205,81 @@
   };
   $('hoja-no').onclick = cerrarHoja;
   $('hoja').onclick = (e) => e.target === $('hoja') && cerrarHoja();
+  // ---------- ¿existe ese nombre en Albion? ----------
+
+  const CONFIRMADO = 'albion.apuntarse.confirmado.v1';
+  async function comprobar(n) {
+    try {
+      const r = await fetch(`/api/jugador?nombre=${encodeURIComponent(n)}`, { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw new Error();
+      return await r.json();
+    } catch {
+      return { encontrado: false, error: true };
+    }
+  }
+
+  // Si Albion no lo conoce (o no contesta), se pregunta si está bien escrito: «Sí» sigue, «No» vuelve a la hoja.
+  async function validar(n, seguir, volver) {
+    if (n === localStorage.getItem(CONFIRMADO)) return seguir(n);
+    const r = await comprobar(n);
+    if (r.encontrado) {
+      localStorage.setItem(CONFIRMADO, n);
+      return seguir(n);
+    }
+    $('confirma-titulo').textContent = r.error ? 'No hemos podido comprobar tu nombre' : 'No encontramos ese nombre en Albion';
+    $('confirma-texto').textContent = r.error
+      ? 'Albion no contesta ahora mismo. ¿Seguro que te llamas así en el juego?'
+      : '¿Seguro que te llamas así en el juego?';
+    $('confirma-nombre').textContent = n;
+    $('hoja').hidden = true;
+    $('confirma').hidden = false;
+    $('confirma-si').focus();
+    $('confirma-si').onclick = () => {
+      $('confirma').hidden = true;
+      localStorage.setItem(CONFIRMADO, n);
+      seguir(n);
+    };
+    $('confirma-no').onclick = () => {
+      $('confirma').hidden = true;
+      volver(n);
+    };
+  }
+
   // Sin <form>: la política de seguridad de la página (form-action 'none') bloquea enviarlos.
-  const aceptar = () => {
+  let comprobando = false;
+  const aceptar = async () => {
     const n = $('nombre').value.trim();
     if (!n) {
       $('nombre').focus();
       return;
     }
+    if (comprobando) return;
+    comprobando = true;
+    const boton = $('hoja-si');
+    const texto = boton.textContent;
+    boton.textContent = 'Comprobando…';
+    boton.disabled = true;
     const f = alAceptar;
-    cerrarHoja();
-    if (f) f(n);
+    const titulo = $('hoja-titulo').textContent;
+    const hueco = huecoPedido;
+    try {
+      await validar(
+        n,
+        (ok) => {
+          cerrarHoja();
+          if (f) f(ok);
+        },
+        (mal) => {
+          // Volver a la hoja con lo escrito, para corregirlo.
+          pedirNombre(titulo, texto, f, mal, hueco);
+          $('nombre').select();
+        },
+      );
+    } finally {
+      boton.textContent = texto;
+      boton.disabled = false;
+      comprobando = false;
+    }
   };
   $('hoja-si').onclick = aceptar;
   $('nombre').addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), aceptar()));
@@ -197,7 +288,44 @@
   function tocarLibre(hueco) {
     const n = miNombre();
     if (n) return apuntar(hueco, n);
-    pedirNombre(`Apuntarte de ${sitio(vista, hueco)}`, 'Apuntarme', (nombre) => apuntar(hueco, nombre));
+    pedirNombre(`Apuntarte de ${sitio(vista, hueco)}`, 'Apuntarme', (nombre) => apuntar(hueco, nombre), undefined, hueco);
+  }
+
+  // ---------- entrar con Discord ----------
+
+  $('discord').onclick = () => {
+    if (!CFG.url) return;
+    // Lo escrito no se pierde: se guarda antes de ir a Discord.
+    const escrito = $('nombre').value.trim();
+    if (escrito) localStorage.setItem(NOMBRE, escrito);
+    sessionStorage.setItem(VUELTA, JSON.stringify({ hash: location.hash, hueco: $('hoja').hidden ? null : huecoPedido }));
+    $('discord').disabled = true;
+    $('discord').textContent = 'Abriendo Discord…';
+    location.href = `${CFG.url}/auth/v1/authorize?provider=discord&redirect_to=${encodeURIComponent(location.origin + location.pathname)}`;
+  };
+
+  // Con la sesión recién llegada: el perfil de la cuenta. Si ya tiene nombre se usa (si no había uno
+  // escrito); si no tiene, se le pone el escrito. La sesión no se guarda.
+  async function trasDiscord() {
+    const h = { apikey: CFG.key, Authorization: `Bearer ${token}` };
+    const u = await fetch(`${CFG.url}/auth/v1/user`, { headers: h }).then((r) => (r.ok ? r.json() : null));
+    if (!u || !u.id) throw new Error('No se pudo entrar con Discord.');
+    const perfil = await fetch(`${CFG.url}/rest/v1/perfiles?select=alias&id=eq.${encodeURIComponent(u.id)}`, { headers: h }).then((r) =>
+      r.ok ? r.json() : [],
+    );
+    let alias = perfil[0] && perfil[0].alias;
+    const escrito = miNombre();
+    if (!alias && /^[A-Za-z0-9_]{3,24}$/.test(escrito)) {
+      const r = await fetch(`${CFG.url}/rest/v1/perfiles`, {
+        method: 'POST',
+        headers: { ...h, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify({ id: u.id, alias: escrito }),
+      });
+      if (r.ok) alias = escrito;
+    }
+    if (!escrito && alias) localStorage.setItem(NOMBRE, alias);
+    localStorage.setItem(DISCORD, alias || '1');
+    token = null;
   }
 
   // ---------- pintar ----------
@@ -294,6 +422,41 @@
     });
   }
 
+  function pintarSesion() {
+    const s = localStorage.getItem(DISCORD);
+    const p = $('sesion');
+    p.hidden = !s;
+    if (!s) return;
+    p.replaceChildren(s === '1' ? 'Has entrado con Discord · ' : `Has entrado con Discord como ${s} · `);
+    const salir = el('button', 'enlace', 'salir');
+    salir.onclick = () => {
+      localStorage.removeItem(DISCORD);
+      pintarSesion();
+    };
+    p.append(salir);
+  }
+
+  // Al volver de Discord: perfil, y si se iba a apuntar, seguir donde lo dejó (comprobando el nombre).
+  async function alVolver() {
+    if (vuelta && vuelta.error) aviso(vuelta.error);
+    if (token) {
+      try {
+        await trasDiscord();
+        aviso('¡Has entrado con Discord!');
+      } catch (e) {
+        aviso(e.message);
+      }
+    }
+    pintarSesion();
+    const hueco = vuelta && vuelta.hueco;
+    if (!hueco) return;
+    while (!vista) await new Promise((r) => setTimeout(r, 150));
+    const n = miNombre();
+    const pedir = (v) => pedirNombre(`Apuntarte de ${sitio(vista, hueco)}`, 'Apuntarme', (nombre) => apuntar(hueco, nombre), v, hueco);
+    if (n) validar(n, (ok) => apuntar(hueco, ok), pedir);
+    else pedir();
+  }
+
   // Lo último visto, al instante; luego lo real.
   try {
     const c = JSON.parse(localStorage.getItem(CACHE) || 'null');
@@ -302,7 +465,8 @@
     /* nada */
   }
   cargar();
-  const refrescar = () => document.visibilityState === 'visible' && !ocupado && $('hoja').hidden && cargar();
+  alVolver();
+  const refrescar = () => document.visibilityState === 'visible' && !ocupado && $('hoja').hidden && $('confirma').hidden && cargar();
   setInterval(refrescar, 8000);
   document.addEventListener('visibilitychange', refrescar);
 })();

@@ -6,7 +6,7 @@
   <!-- Privado: sin buscadores, sin enviar la dirección a otras webs. La clave va tras «#» y no sale del navegador. -->
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://render.albiononline.com; connect-src https://*.supabase.co; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://render.albiononline.com; connect-src 'self' https://*.supabase.co; base-uri 'none'; form-action 'none'" />
   <meta name="theme-color" content="#0a0b0f" />
   <title>Apuntarse · Albion Planner</title>
   <!-- Abrir ya las conexiones a la base de datos y a los iconos: se ahorra tiempo en móviles. -->
@@ -35,6 +35,7 @@
       <div id="yo" class="yo" hidden></div>
       <p id="ayuda" class="ayuda"></p>
       <div id="lista"></div>
+      <p id="sesion" class="muted pequeno sesion" hidden></p>
     </div>
     <p class="app-links">
       <a id="abrir-app" href="#">Abrir en la app</a> · <a href="https://github.com/AWI-St/albion-planner-datos/releases/latest">Descargar la app</a>
@@ -51,6 +52,23 @@
       <div class="hoja-botones">
         <button type="button" id="hoja-no" class="sec">Cancelar</button>
         <button type="button" id="hoja-si" class="btn"></button>
+      </div>
+      <div id="discord-caja" class="discord-caja">
+        <span class="o">o</span>
+        <button type="button" id="discord" class="discord">Entrar con Discord</button>
+        <p class="muted pequeno">Tu nombre queda guardado en tu cuenta y la próxima vez te apuntas con un toque, también desde la app.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirma" class="hoja-fondo" hidden>
+    <div class="hoja" role="alertdialog" aria-modal="true" aria-labelledby="confirma-titulo" aria-describedby="confirma-texto">
+      <strong id="confirma-titulo" class="hoja-titulo"></strong>
+      <p id="confirma-texto" class="confirma-texto">¿Seguro que te llamas así en el juego?</p>
+      <div id="confirma-nombre" class="confirma-nombre"></div>
+      <div class="hoja-botones">
+        <button type="button" id="confirma-no" class="sec">No</button>
+        <button type="button" id="confirma-si" class="btn">Sí</button>
       </div>
     </div>
   </div>

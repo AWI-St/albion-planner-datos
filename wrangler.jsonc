@@ -1,7 +1,9 @@
-// Cloudflare: publica solo las páginas fijas de web/ (inicio, privacidad y apuntarse) como
-// archivos estáticos, sin código de servidor. El meta horario sigue en GitHub Pages.
+// Cloudflare: publica las páginas fijas de web/ (inicio, privacidad y apuntarse) y un pequeño
+// intermediario (worker.js) para /api/*, que comprueba nombres de jugador en Albion.
+// El meta horario sigue en GitHub Pages.
 {
   "name": "albion-planner",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./web" }
+  "main": "./worker.js",
+  "assets": { "directory": "./web", "binding": "ASSETS", "run_worker_first": ["/api/*"] }
 }
