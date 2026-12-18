@@ -140,9 +140,25 @@
     pintar();
   }
 
+  // Refresco ligero: se manda la huella de la party que ya tenemos y, si no ha cambiado,
+  // solo vuelven los apuntados (~1 KB en vez de toda la party). Si el servidor aún no
+  // tiene esa función, se usa la consulta completa de siempre.
+  let ligera = true;
   async function cargar() {
     try {
-      poner(await rpc('ver_convocatoria', { p_id: id, p_clave: clave, p_dispositivo: dispositivo }), false);
+      let v = null;
+      if (ligera) {
+        try {
+          const tengo = vista && vista.datos && vista.huella ? vista.huella : null;
+          const r = await rpc('ver_apuntados', { p_id: id, p_clave: clave, p_dispositivo: dispositivo, p_huella: tengo });
+          v = r.datos ? r : { ...r, datos: vista.datos };
+        } catch (e) {
+          if (!/could not find the function/i.test(e.message)) throw e;
+          ligera = false;
+        }
+      }
+      if (!v) v = await rpc('ver_convocatoria', { p_id: id, p_clave: clave, p_dispositivo: dispositivo });
+      poner(v, false);
     } catch (e) {
       if (/no válido/.test(e.message)) {
         localStorage.removeItem(CACHE);
