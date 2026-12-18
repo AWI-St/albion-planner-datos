@@ -8,3 +8,4 @@ a { color: #ffb547; }
 .btn { display: inline-block; margin: 16px 0; padding: 12px 20px; border-radius: 12px; background: #ffb547; color: #111; font-weight: 700; text-decoration: none; }
 li { margin: 4px 0; }
 footer { margin-top: 48px; font-size: 13px; color: #9a9ca5; }
+.btn-sec { background: transparent; color: #ffb547; border: 1px solid #ffb547; }
