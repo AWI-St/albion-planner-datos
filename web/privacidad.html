@@ -37,8 +37,11 @@
     <p>Si un servidor de Discord usa el registro de gremio del bot y pulsas <b>Registrarme</b>, se guarda en Supabase: el identificador de ese servidor y el tuyo de Discord, el identificador y el nombre de tu personaje y su gremio. Sirve para darte el rol del gremio y, si sales de él, quitarte los roles del servidor (menos los que ese servidor proteja) (el bot lo comprueba cada 3 horas con la API pública de Albion). Los oficiales de ese servidor ven en su canal de avisos quién se registra y quién sale.</p>
     <p>Se borra al salir del gremio, si un oficial te quita el registro (<b>/registro-borrar</b>) o si el servidor deja de usar el registro.</p>
 
+    <h2>Copias de seguridad</h2>
+    <p>Cada noche se hace una copia de seguridad de los datos anteriores (sin tu correo) para poder recuperarlos si algo falla. Se guarda en privado en GitHub, solo accesible para el responsable de la app, y cada copia se borra sola a los 30 días.</p>
+
     <h2>Borrar tus datos</h2>
-    <p>En la app, en <b>Jugadores → Tú → Borrar mi cuenta</b>, se borra al momento todo lo anterior del servidor, incluidas tus builds publicadas y tus votos. Lo guardado en tu móvil se queda hasta que desinstales la app.</p>
+    <p>En la app, en <b>Jugadores → Tú → Borrar mi cuenta</b>, se borra al momento todo lo anterior del servidor, incluidas tus builds publicadas y tus votos. De las copias de seguridad desaparece en 30 días como mucho, cuando caduca la última que los incluía. Lo guardado en tu móvil se queda hasta que desinstales la app.</p>
 
     <h2>Contacto</h2>
     <p>Para cualquier duda, abre una incidencia en <a href="https://github.com/AWI-St/albion-planner-datos/issues">GitHub</a>.</p>
