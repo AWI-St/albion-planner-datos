@@ -193,13 +193,18 @@
     }
   }
 
+  /** «21:43» en la hora de quien mira. */
+  const horaLocal = (iso) => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+
   function apuntar(hueco, nombre) {
     localStorage.setItem(NOMBRE, nombre);
     const mio = vista.apuntados.find((a) => a.mio);
     const otros = vista.apuntados.filter((a) => !a.mio);
     const provisional = { ...vista, apuntados: [...otros, { hueco, nombre, mio: true, pendiente: true }] };
     const mismo = mio && mio.hueco === hueco;
-    const ok = mismo ? `Ahora sales como «${nombre}».` : mio ? `Te has cambiado a ${sitio(vista, hueco)}.` : `¡Listo! Vas de ${sitio(vista, hueco)}.`;
+    const ok = vista.iniciada && !mismo
+      ? `La raid ya ha empezado: el organizador tiene que confirmarte en ${sitio(vista, hueco)}.`
+      : mismo ? `Ahora sales como «${nombre}».` : mio ? `Te has cambiado a ${sitio(vista, hueco)}.` : `¡Listo! Vas de ${sitio(vista, hueco)}.`;
     accion('apuntarse', { p_id: id, p_clave: clave, p_hueco: hueco, p_nombre: nombre, p_dispositivo: dispositivo }, provisional, ok, () => {
       if (!mismo) verBuild(hueco);
     });
@@ -415,7 +420,13 @@
     yo.hidden = !mio;
     if (mio) {
       const t = el('p', 'yo-texto');
-      t.append(el('span', 'yo-check', '✓'), ' Vas de ', el('strong', null, sitio(v, mio.hueco)), ' como ', el('strong', null, mio.nombre));
+      if (mio.espera) {
+        yo.classList.add('espera');
+        t.append(el('span', 'yo-check', '⏳'), ' Pendiente: el organizador tiene que confirmarte para ir de ', el('strong', null, sitio(v, mio.hueco)), ' como ', el('strong', null, mio.nombre));
+      } else {
+        yo.classList.remove('espera');
+        t.append(el('span', 'yo-check', '✓'), ' Vas de ', el('strong', null, sitio(v, mio.hueco)), ' como ', el('strong', null, mio.nombre));
+      }
       yo.append(t);
       if (v.abierta) {
         const bs = el('div', 'yo-botones');
@@ -431,7 +442,8 @@
     const ayuda = $('ayuda');
     ayuda.replaceChildren();
     if (v.abierta) {
-      if (mio) ayuda.textContent = '¿Prefieres otro rol? Toca un sitio libre y te cambias.';
+      if (v.iniciada && !mio) ayuda.textContent = 'La raid ya ha empezado: si te apuntas, el organizador tiene que confirmarte.';
+      else if (mio) ayuda.textContent = '¿Prefieres otro rol? Toca un sitio libre y te cambias.';
       else if (libres === 0) ayuda.textContent = 'Está todo cogido. Si alguien se quita, aparecerá aquí.';
       else {
         const n = miNombre();
@@ -469,9 +481,11 @@
             const h = `${b.id}:${i}`;
             const a = ocupados.get(h);
             if (a) {
-              const fila = el('div', `hueco ocupado${a.mio ? ' mio' : ''}${a.pendiente ? ' pendiente' : ''}`);
+              const fila = el('div', `hueco ocupado${a.mio ? ' mio' : ''}${a.pendiente ? ' pendiente' : ''}${a.espera ? ' espera' : ''}`);
               fila.append(el('span', null, a.nombre));
-              if (a.mio) fila.append(el('em', null, a.pendiente ? 'apuntando…' : 'tú'));
+              if (a.mio) fila.append(el('em', null, a.pendiente ? 'apuntando…' : a.espera ? 'tú · pendiente' : 'tú'));
+              else if (a.espera) fila.append(el('em', null, '⏳ pendiente'));
+              else if (a.confirmado) fila.append(el('em', null, `entró ${horaLocal(a.creado)}–${horaLocal(a.confirmado)}`));
               caja.append(fila);
             } else if (v.abierta) {
               const libre = el('button', 'hueco libre');

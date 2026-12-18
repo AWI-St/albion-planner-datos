@@ -73,6 +73,11 @@
       const p = el('div', 'porjugador');
       p.append(el('span', 'peq', 'Para cada jugador'), el('b', null, d.split.porJugador));
       a.append(p, el('p', 'peq', `Entran en el reparto: ${(d.split.nombres || []).join(', ') || 'nadie'}.`));
+      // Los que entraron con la raid iniciada, aparte.
+      if ((d.split.tarde || []).length) {
+        a.append(el('p', 'peq', 'Entraron tarde (pidió – confirmado):'));
+        for (const t of d.split.tarde) a.append(el('p', 'peq', `${t.nombre} · ${t.horas} · ${t.parte} · ${t.plata}`));
+      }
     } else {
       seccion('Reequipar');
       if (!(d.reequipo || []).length) a.append(el('p', 'peq', 'No hay nada que reequipar.'));

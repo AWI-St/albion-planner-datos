@@ -107,7 +107,11 @@ async function apuntar(env, i, id, hueco) {
   const v = await rpc(env, 'bot_ver', { p_id: id });
   const h = hueco && huecos(v).find((x) => x.hueco === hueco);
   await editarRespuesta(i.token, {
-    content: h ? `Apuntado como **${r.nombre}** en ${h.n}. ${h.build.nombre}.` : `**${r.nombre}** al banquillo: el caller te colocará.`,
+    content: !h
+      ? `**${r.nombre}** al banquillo: el caller te colocará.`
+      : r.espera
+        ? `La raid ya ha empezado: **${r.nombre}** queda pendiente en ${h.n}. ${h.build.nombre} hasta que el caller te confirme.`
+        : `Apuntado como **${r.nombre}** en ${h.n}. ${h.build.nombre}.`,
     components: [],
   });
   await pintar(env, v).catch(() => undefined);

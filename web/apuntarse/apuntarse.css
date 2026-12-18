@@ -74,3 +74,8 @@ input:focus { outline: none; border-color: #ffb547; }
 .build-lista .k { color: #9a9ca5; }
 .titular { margin: 0 0 6px; font-size: 22px; font-weight: 800; color: #ffb547; line-height: 1.25; }
 .reparto { margin: 0 0 12px; font-weight: 600; color: #ffb547; }
+/* Se apuntó con la raid ya iniciada: espera a que el organizador lo confirme. */
+.hueco.espera { border: 1px dashed rgba(255, 181, 71, .6); background: rgba(255, 181, 71, .08); }
+.hueco.espera em { font-weight: 600; color: #ffb547; }
+.yo.espera { background: rgba(255, 181, 71, .1); border-color: rgba(255, 181, 71, .5); }
+.yo.espera .yo-check { color: #ffb547; }
