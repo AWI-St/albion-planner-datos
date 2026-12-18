@@ -5,7 +5,11 @@
 //                              y abre un hilo (si se escribe dentro de un hilo, usa ese) donde se avisa
 //                              del estado y sale el informe.
 //   Botones: «Apuntarme» (menú con los roles libres) y «Quitarme».
+//   Registro de gremio (/registro-gremio, /registro-panel, /registro-ver, /registro-borrar y el botón
+//   «Registrarme»): ver lib/registro.js.
 import { anunciar, corta, discord, editarRespuesta, huecos, pintar, rpc, UUID } from '../../../lib/discord.js';
+import * as registro from '../../../lib/registro.js';
+import { ayuda } from '../../../lib/ayuda.js';
 
 const hex = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
 
@@ -132,6 +136,21 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (i.type === 2 && i.data && i.data.name === 'startraid') {
     waitUntil(startraid(env, i));
     return responder({ type: 5, data: { flags: SOLO_TU } }); // «pensando…» mientras tanto
+  }
+
+  if (i.type === 2 && i.data && i.data.name === 'helpplanner') return responder(ayuda(i));
+
+  // Registro de gremio: solo dentro de un servidor.
+  const REGISTRO = { 'registro-gremio': registro.configurar, 'registro-panel': registro.panel, 'registro-ver': registro.ver, 'registro-borrar': registro.borrar, 'registro-proteger': registro.proteger };
+  if (i.type === 2 && i.data && REGISTRO[i.data.name]) {
+    if (!i.guild_id) return responder({ type: 4, data: { content: 'Esto solo funciona dentro de un servidor.', flags: SOLO_TU } });
+    waitUntil(REGISTRO[i.data.name](env, i).catch(() => editarRespuesta(i.token, { content: 'Algo ha fallado. Prueba otra vez en un momento.' })));
+    return responder({ type: 5, data: { flags: SOLO_TU } });
+  }
+  if (i.type === 3 && i.data && i.data.custom_id === 'reg') return responder(registro.ventana());
+  if (i.type === 5 && i.data && i.data.custom_id === 'regm' && i.guild_id) {
+    waitUntil(registro.registrar(env, i).catch(() => editarRespuesta(i.token, { content: 'Algo ha fallado. Prueba otra vez en un momento.' })));
+    return responder({ type: 5, data: { flags: SOLO_TU } });
   }
 
   if (i.type === 3 && i.data) {
