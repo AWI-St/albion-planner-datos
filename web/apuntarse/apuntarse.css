@@ -15,11 +15,17 @@ button { font: inherit; cursor: pointer; color: inherit; -webkit-tap-highlight-c
 @keyframes brillo { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .fallo { margin-top: 16px; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.06); }
 
+/* Lo que falta por cubrir, por grupo. */
+.faltan { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 14px; }
+.faltan-t { color: #9a9ca5; }
+.falta { padding: 4px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--g) 55%, transparent); background: color-mix(in srgb, var(--g) 16%, transparent); overflow-wrap: anywhere; }
+
 /* Tu sitio. */
 .yo { margin: 12px 0 4px; padding: 12px 14px; border-radius: 14px; background: rgba(76, 201, 122, .12); border: 1px solid rgba(76, 201, 122, .45); }
 .yo-texto { margin: 0; }
 .yo-check { color: #4cc97a; font-weight: 800; }
-.yo-botones { display: flex; gap: 8px; margin-top: 10px; }
+.yo-botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.yo-botones .sec { white-space: nowrap; }
 .sec { flex: 1; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.06); font-weight: 600; }
 .sec.peligro { color: #ff8a7a; }
 .ayuda { margin: 12px 0 0; color: #c9cbd2; }

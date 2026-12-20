@@ -4,10 +4,10 @@
 //   /startraid <código> [rol]  publica en el canal la raid cuyo código enseña la app, con un ping al rol,
 //                              y abre un hilo (si se escribe dentro de un hilo, usa ese) donde se avisa
 //                              del estado y sale el informe.
-//   Botones: «Apuntarme» (menú con los roles libres) y «Quitarme».
+//   Botones: «Apuntarme» (menú con los roles libres), «Quitarme» y «Ver mi build».
 //   Registro de gremio (/registro-gremio, /registro-panel, /registro-ver, /registro-borrar y el botón
 //   «Registrarme»): ver lib/registro.js.
-import { anunciar, corta, discord, editarRespuesta, huecos, pintar, rpc, UUID } from '../../../lib/discord.js';
+import { anunciar, corta, discord, editarRespuesta, huecos, pintar, rpc, tarjetaBuild, UUID } from '../../../lib/discord.js';
 import * as registro from '../../../lib/registro.js';
 import { ayuda } from '../../../lib/ayuda.js';
 
@@ -116,9 +116,25 @@ async function apuntar(env, i, id, hueco) {
       : r.espera
         ? `La raid ya ha empezado: **${r.nombre}** queda pendiente en ${h.n}. ${h.build.nombre} hasta que el caller te confirme.`
         : `Apuntado como **${r.nombre}** en ${h.n}. ${h.build.nombre}.`,
+    embeds: h ? [tarjetaBuild(v, h)] : [],
     components: [],
   });
   await pintar(env, v).catch(() => undefined);
+}
+
+/** «Ver mi build»: el equipo entero del rol que lleva quien lo pulsa (solo lo ve él). */
+async function miBuild(env, i, id) {
+  const v = await rpc(env, 'bot_ver', { p_id: id });
+  if (!v || !v.canal) return editarRespuesta(i.token, { content: 'Esta raid ya no está en Discord.' });
+  const yo = usuarioDe(i).id;
+  const h = huecos(v).find((x) => x.quien && x.quien.discord === yo);
+  if (h) return editarRespuesta(i.token, { content: h.quien.espera ? '⏳ Pendiente de que el caller te confirme.' : '', embeds: [tarjetaBuild(v, h)] });
+  const enBanquillo = (v.banquillo || []).some((b) => b.discord === yo);
+  return editarRespuesta(i.token, {
+    content: enBanquillo
+      ? 'Estás en el banquillo: cuando el caller te dé un rol, aquí verás su build.'
+      : 'No te encuentro en esta raid. Pulsa **Apuntarme** para elegir rol. Si te apuntaste desde la web, mira tu build allí, con **Ver en la web**.',
+  });
 }
 
 async function quitar(env, i, id) {
@@ -159,6 +175,10 @@ export async function onRequestPost({ request, env, waitUntil }) {
     const seguro = (p) => p.catch(() => editarRespuesta(i.token, { content: 'Algo ha fallado. Prueba otra vez.', components: [] }));
     if (accion === 'apu') {
       waitUntil(seguro(menuApuntarse(env, i, id)));
+      return responder({ type: 5, data: { flags: SOLO_TU } });
+    }
+    if (accion === 'mib') {
+      waitUntil(seguro(miBuild(env, i, id)));
       return responder({ type: 5, data: { flags: SOLO_TU } });
     }
     if (accion === 'qui') {

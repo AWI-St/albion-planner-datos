@@ -233,6 +233,7 @@
         ul.append(li);
       }
     } else ul.append(el('li', 'muted', 'El organizador no ha detallado el equipo de esta build.'));
+    $('build-cambio').hidden = !vista.abierta;
     $('build').hidden = false;
     $('build-ok').focus();
   }
@@ -399,6 +400,29 @@
     const libres = Math.max(0, total - v.apuntados.length);
     const quedan = libres === 0 ? 'No quedan sitios libres' : libres === 1 ? 'Queda 1 sitio libre' : `Quedan ${libres} sitios libres de ${total}`;
     $('resumen').textContent = v.abierta ? `${quedan} · Cierra el ${cuando(v.caduca)}` : 'El organizador ha cerrado las inscripciones.';
+    // Lo que falta por cubrir, por grupo (sumando los del mismo nombre de todas las partys).
+    const cogidos = new Set(v.apuntados.map((a) => a.hueco));
+    const faltan = new Map();
+    for (const b of v.datos.builds) {
+      const g = v.datos.grupos[b.grupo];
+      const nombre = ((g && g.nombre) || 'Party').trim();
+      for (let i = 0; i < Math.max(1, b.cantidad || 1); i++) {
+        if (cogidos.has(`${b.id}:${i}`)) continue;
+        const k = nombre.toLowerCase();
+        const f = faltan.get(k) || { nombre, color: color(g && g.color), n: 0 };
+        f.n++;
+        faltan.set(k, f);
+      }
+    }
+    const caja = $('faltan');
+    caja.hidden = !v.abierta || !faltan.size;
+    caja.replaceChildren(el('span', 'faltan-t', 'Faltan'));
+    for (const f of faltan.values()) {
+      const s = el('span', 'falta', f.nombre);
+      s.style.setProperty('--g', f.color);
+      s.prepend(el('strong', null, String(f.n)), ' ');
+      caja.append(s);
+    }
     $('reparto').hidden = !v.datos.reparto && !v.datos.hora && !v.datos.lugar;
     const salida = v.datos.hora || v.datos.lugar
       ? `Salida: ${[
@@ -428,14 +452,17 @@
         t.append(el('span', 'yo-check', '✓'), ' Vas de ', el('strong', null, sitio(v, mio.hueco)), ' como ', el('strong', null, mio.nombre));
       }
       yo.append(t);
+      const bs = el('div', 'yo-botones');
+      const vb = el('button', 'sec', 'Ver mi build');
+      vb.onclick = () => verBuild(mio.hueco);
+      bs.append(vb);
+      yo.append(bs);
       if (v.abierta) {
-        const bs = el('div', 'yo-botones');
         const cn = el('button', 'sec', 'Cambiar nombre');
         cn.onclick = () => pedirNombre('Cambiar tu nombre', 'Guardar', (n) => apuntar(mio.hueco, n));
         const q = el('button', 'sec peligro', 'Quitarme');
         q.onclick = quitarme;
         bs.append(cn, q);
-        yo.append(bs);
       }
     }
 
