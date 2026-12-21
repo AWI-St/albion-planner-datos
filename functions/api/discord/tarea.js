@@ -1,8 +1,9 @@
 // Cloudflare Pages (POST /api/discord/tarea): Supabase la llama cada minuto si hay algo que hacer.
 //  - Aviso 15 minutos antes de la salida, en el hilo, mencionando a los apuntados con Discord.
 //  - 5 horas después de iniciar una raid, si nadie ha publicado el informe, pone el último en el hilo.
+//  - Quita de Discord las raids borradas que quedaron en la cola.
 // Cada aviso o informe sale una sola vez (la base de datos los marca).
-import { discord, horaUtc, huecos, json, limpio, rpc, WEB } from '../../../lib/discord.js';
+import { discord, horaUtc, huecos, json, limpio, procesarBorrados, rpc, WEB } from '../../../lib/discord.js';
 import { comprobarBajas } from '../../../lib/registro.js';
 
 // Cloudflare deja unas 50 peticiones por llamada: se para antes.
@@ -57,6 +58,7 @@ export async function onRequestPost({ env }) {
   }
 
   // Registro de gremio: quitar el rol a quien ya no está en el gremio (cada 3 horas por gremio).
+  if (gastadas < MAXIMO - 5) gastadas += await procesarBorrados(env, MAXIMO - gastadas).catch(() => 0);
   if (gastadas < MAXIMO - 5) gastadas += await comprobarBajas(env, MAXIMO - gastadas).catch(() => 0);
 
   return json({ avisos: (t.avisos || []).length, informes: (t.informes || []).length });
