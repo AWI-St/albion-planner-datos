@@ -99,6 +99,11 @@ async function miBuild(env, i, id) {
   if (h) return editarRespuesta(i.token, { content: '', embeds: [tarjetaBuild(v, h)], components: botonesArma(v, h) });
   const espera = esperandoRol(v, yo);
   if (espera) return editarRespuesta(i.token, { content: espera });
+  // Con las inscripciones cerradas (o la raid terminada) ya no hay «Apuntarme»: no se manda a pulsarlo.
+  if (!v.abierta)
+    return editarRespuesta(i.token, {
+      content: v.estado === 'finalizada' ? 'Esta raid ya terminó y no estabas en ella.' : 'Las inscripciones de esta raid están cerradas y no estás en ella.',
+    });
   return editarRespuesta(i.token, {
     content:
       'No te encuentro en esta raid. Pulsa **Apuntarme** para elegir rol. Si te apuntaste desde la web, mira tu build allí, con **Ver en la web**.',
