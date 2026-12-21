@@ -30,7 +30,7 @@ export async function onRequestPost({ env }) {
     await discord(env, 'POST', `/channels/${v.hilo || v.canal}/messages`, {
       content:
         `⏰ **${limpio(d.nombre || 'La raid')}** sale <t:${hora}:R> (${horaUtc(d.hora)})${d.lugar ? ` desde **${limpio(d.lugar)}**` : ''}.` +
-        `${libres > 0 ? ` ${v.modo === 'caller' ? `Quedan ${libres} roles por repartir.` : `Quedan ${libres} roles libres.`}` : ''}${ids.length ? `\n${ids.map((x) => `<@${x}>`).join(' ')}` : ''}`,
+        `${libres > 0 ? ` Quedan ${libres} roles por repartir.` : ''}${ids.length ? `\n${ids.map((x) => `<@${x}>`).join(' ')}` : ''}`,
       allowed_mentions: { users: ids },
     }).catch(() => undefined);
   }

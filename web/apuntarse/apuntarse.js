@@ -105,6 +105,14 @@
     img.decoding = 'async';
     return img;
   };
+  // «o [icono]»: la otra arma que admite el rol.
+  const iconoAlt = (b) => {
+    const s = el('span', 'alt', 'o ');
+    const i = icono(b.alt.arma);
+    i.width = i.height = 26;
+    s.append(i);
+    return s;
+  };
   const cuando = (iso) => {
     const d = new Date(iso);
     const dia = d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -193,22 +201,6 @@
     }
   }
 
-  /** «21:43» en la hora de quien mira. */
-  const horaLocal = (iso) => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-
-  function apuntar(hueco, nombre) {
-    localStorage.setItem(NOMBRE, nombre);
-    const mio = vista.apuntados.find((a) => a.mio);
-    const otros = vista.apuntados.filter((a) => !a.mio);
-    const provisional = { ...vista, apuntados: [...otros, { hueco, nombre, mio: true, pendiente: true }] };
-    const mismo = mio && mio.hueco === hueco;
-    const ok = vista.iniciada && !mismo
-      ? `La raid ya ha empezado: el organizador tiene que confirmarte en ${sitio(vista, hueco)}.`
-      : mismo ? `Ahora sales como «${nombre}».` : mio ? `Te has cambiado a ${sitio(vista, hueco)}.` : `¡Listo! Vas de ${sitio(vista, hueco)}.`;
-    accion('apuntarse', { p_id: id, p_clave: clave, p_hueco: hueco, p_nombre: nombre, p_dispositivo: dispositivo }, provisional, ok, () => {
-      if (!mismo) verBuild(hueco);
-    });
-  }
 
   // ---------- el caller reparte los roles: decir qué puedes llevar ----------
 
@@ -263,15 +255,46 @@
 
   // ---------- la build que te toca ----------
 
-  // Solo informa: se cierra con «Vale» y no cambia nada.
+  // Informa de la build; si el rol admite dos armas, ahí se elige cuál llevas.
+  const nombreArma = (b, alt) => {
+    const e = ((alt ? b.alt.equipo : b.equipo) || []).find((l) => l.startsWith('Arma: '));
+    return e ? e.slice(6).replace(/ \(o .*\)$/, '').replace(/ \d\.\d$/, '').replace(/ del (novato|obrero|iniciado|experto|maestro|gran maestro|anciano)$/, '') : alt ? 'Alternativa' : 'Principal';
+  };
+  function llevarAlt(hueco, alt) {
+    const provisional = { ...vista, apuntados: vista.apuntados.map((a) => (a.mio ? { ...a, alt } : a)) };
+    accion('llevar_alt', { p_id: id, p_clave: clave, p_dispositivo: dispositivo, p_alt: alt }, provisional,
+      alt ? 'Llevarás la alternativa.' : 'Llevarás la principal.', () => !$('build').hidden && verBuild(hueco));
+    verBuild(hueco);
+  }
   function verBuild(hueco) {
     const b = vista && buildDe(vista, hueco);
     if (!b) return;
+    const mio = vista.apuntados.find((a) => a.mio && a.hueco === hueco);
+    const alt = !!(b.alt && mio && mio.alt);
     $('build-titulo').textContent = `Vas de ${b.nombre}`;
+    const armas = $('build-armas');
+    armas.replaceChildren();
+    armas.hidden = !b.alt || !mio;
+    if (b.alt && mio) {
+      armas.append(el('p', 'muted pequeno', 'Este rol admite dos armas. ¿Cuál llevas?'));
+      const fila = el('div', 'alt-elegir');
+      for (const x of [false, true]) {
+        const bt = el('button', x === alt ? 'on' : '');
+        bt.type = 'button';
+        bt.setAttribute('aria-pressed', String(x === alt));
+        const arma = x ? b.alt.arma : b.arma;
+        if (arma) bt.append(icono(arma));
+        bt.append(el('span', null, nombreArma(b, x)));
+        bt.onclick = () => x !== alt && llevarAlt(hueco, x);
+        fila.append(bt);
+      }
+      armas.append(fila);
+    }
     const ul = $('build-lista');
     ul.replaceChildren();
-    if (b.equipo && b.equipo.length) {
-      for (const l of b.equipo) {
+    const equipo = alt ? b.alt.equipo : b.equipo;
+    if (equipo && equipo.length) {
+      for (const l of equipo) {
         const i = l.indexOf(': ');
         const li = el('li');
         if (i > 0) li.append(el('span', 'k', l.slice(0, i)), ' ', l.slice(i + 2));
@@ -279,7 +302,6 @@
         ul.append(li);
       }
     } else ul.append(el('li', 'muted', 'El organizador no ha detallado el equipo de esta build.'));
-    $('build-cambio').hidden = !vista.abierta || vista.modo === 'caller';
     $('build').hidden = false;
     $('build-ok').focus();
   }
@@ -289,14 +311,12 @@
   // ---------- hoja para el nombre ----------
 
   let alAceptar = null;
-  let huecoPedido = null;
-  function pedirNombre(titulo, boton, hecho, valor, hueco) {
+  function pedirNombre(titulo, boton, hecho, valor) {
     $('hoja-titulo').textContent = titulo;
     $('hoja-si').textContent = boton;
     const input = $('nombre');
     input.value = valor != null ? valor : miNombre();
     alAceptar = hecho;
-    huecoPedido = hueco == null ? null : hueco;
     // CFG.discord: se activa cuando la dirección de esta página está permitida en Supabase (si no, Discord no vuelve aquí).
     $('discord-caja').hidden = !CFG.discord || !!localStorage.getItem(DISCORD);
     $('hoja').hidden = false;
@@ -364,7 +384,6 @@
     boton.disabled = true;
     const f = alAceptar;
     const titulo = $('hoja-titulo').textContent;
-    const hueco = huecoPedido;
     try {
       await validar(
         n,
@@ -374,7 +393,7 @@
         },
         (mal) => {
           // Volver a la hoja con lo escrito, para corregirlo.
-          pedirNombre(titulo, texto, f, mal, hueco);
+          pedirNombre(titulo, texto, f, mal);
           $('nombre').select();
         },
       );
@@ -388,12 +407,6 @@
   $('nombre').addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), aceptar()));
   document.addEventListener('keydown', (e) => e.key === 'Escape' && !$('hoja').hidden && cerrarHoja());
 
-  function tocarLibre(hueco) {
-    const n = miNombre();
-    if (n) return apuntar(hueco, n);
-    pedirNombre(`Apuntarte de ${sitio(vista, hueco)}`, 'Apuntarme', (nombre) => apuntar(hueco, nombre), undefined, hueco);
-  }
-
   // ---------- entrar con Discord ----------
 
   $('discord').onclick = () => {
@@ -401,7 +414,7 @@
     // Lo escrito no se pierde: se guarda antes de ir a Discord.
     const escrito = $('nombre').value.trim();
     if (escrito) localStorage.setItem(NOMBRE, escrito);
-    localStorage.setItem(VUELTA, JSON.stringify({ hash: location.hash, hueco: $('hoja').hidden ? null : huecoPedido, elegidas, t: Date.now() }));
+    localStorage.setItem(VUELTA, JSON.stringify({ hash: location.hash, elegidas, t: Date.now() }));
     $('discord').disabled = true;
     $('discord').textContent = 'Abriendo Discord…';
     location.href = `${CFG.url}/auth/v1/authorize?provider=discord&redirect_to=${encodeURIComponent(location.origin + location.pathname)}`;
@@ -443,12 +456,8 @@
     $('titular').textContent = v.datos.titular || '';
 
     const total = v.datos.builds.reduce((s, b) => s + Math.max(1, b.cantidad), 0);
-    const libres = Math.max(0, total - v.apuntados.length);
-    const quedan = libres === 0 ? 'No quedan sitios libres' : libres === 1 ? 'Queda 1 sitio libre' : `Quedan ${libres} sitios libres de ${total}`;
-    const caller = v.modo === 'caller';
     const gente = (v.candidatos || []).length;
-    if (caller) $('resumen').textContent = `${gente === 1 ? '1 apuntado' : `${gente} apuntados`} para ${total} sitios · ${v.abierta ? `Cierra el ${cuando(v.caduca)}` : 'Inscripciones cerradas'}`;
-    else $('resumen').textContent = v.abierta ? `${quedan} · Cierra el ${cuando(v.caduca)}` : 'El organizador ha cerrado las inscripciones.';
+    $('resumen').textContent = `${gente === 1 ? '1 apuntado' : `${gente} apuntados`} para ${total} sitios · ${v.abierta ? `Cierra el ${cuando(v.caduca)}` : 'Inscripciones cerradas'}`;
     // Lo que falta por cubrir, por grupo (sumando los del mismo nombre de todas las partys).
     const cogidos = new Set(v.apuntados.map((a) => a.hueco));
     const faltan = new Map();
@@ -465,7 +474,7 @@
     }
     const caja = $('faltan');
     caja.hidden = !v.abierta || !faltan.size;
-    caja.replaceChildren(el('span', 'faltan-t', caller ? 'Por cubrir' : 'Faltan'));
+    caja.replaceChildren(el('span', 'faltan-t', 'Por cubrir'));
     for (const f of faltan.values()) {
       const s = el('span', 'falta', f.nombre);
       s.style.setProperty('--g', f.color);
@@ -487,96 +496,7 @@
     $('nota').textContent = v.datos.nota || '';
 
     $('barra').hidden = true;
-    if (caller) return pintarCaller(v);
-
-    // Tu sitio, arriba del todo.
-    const mio = v.apuntados.find((a) => a.mio);
-    const yo = $('yo');
-    yo.replaceChildren();
-    yo.hidden = !mio;
-    if (mio) {
-      const t = el('p', 'yo-texto');
-      if (mio.espera) {
-        yo.classList.add('espera');
-        t.append(el('span', 'yo-check', '⏳'), ' Pendiente: el organizador tiene que confirmarte para ir de ', el('strong', null, sitio(v, mio.hueco)), ' como ', el('strong', null, mio.nombre));
-      } else {
-        yo.classList.remove('espera');
-        t.append(el('span', 'yo-check', '✓'), ' Vas de ', el('strong', null, sitio(v, mio.hueco)), ' como ', el('strong', null, mio.nombre));
-      }
-      yo.append(t);
-      const bs = el('div', 'yo-botones');
-      const vb = el('button', 'sec', 'Ver mi build');
-      vb.onclick = () => verBuild(mio.hueco);
-      bs.append(vb);
-      yo.append(bs);
-      if (v.abierta) {
-        const cn = el('button', 'sec', 'Cambiar nombre');
-        cn.onclick = () => pedirNombre('Cambiar tu nombre', 'Guardar', (n) => apuntar(mio.hueco, n));
-        const q = el('button', 'sec peligro', 'Quitarme');
-        q.onclick = quitarme;
-        bs.append(cn, q);
-      }
-    }
-
-    const ayuda = $('ayuda');
-    ayuda.replaceChildren();
-    if (v.abierta) {
-      if (v.iniciada && !mio) ayuda.textContent = 'La raid ya ha empezado: si te apuntas, el organizador tiene que confirmarte.';
-      else if (mio) ayuda.textContent = '¿Prefieres otro rol? Toca un sitio libre y te cambias.';
-      else if (libres === 0) ayuda.textContent = 'Está todo cogido. Si alguien se quita, aparecerá aquí.';
-      else {
-        const n = miNombre();
-        ayuda.append(n ? 'Toca un sitio libre y listo. Te apuntas como ' : 'Toca un sitio libre para apuntarte.');
-        if (n) {
-          ayuda.append(el('strong', null, n), ' · ');
-          const c = el('button', 'enlace', 'cambiar');
-          c.onclick = () => pedirNombre('¿Cómo te llamas en el juego?', 'Guardar', (nn) => (localStorage.setItem(NOMBRE, nn), pintar()));
-          ayuda.append(c);
-        }
-      }
-    }
-
-    const ocupados = new Map(v.apuntados.map((a) => [a.hueco, a]));
-    const lista = $('lista');
-    lista.replaceChildren();
-    const partes = v.datos.partes || [];
-    v.datos.grupos.forEach((g, gi) => {
-      // Con varias partys, el nombre de cada una antes de sus grupos.
-      if (partes.length > 1 && (gi === 0 || (v.datos.grupos[gi - 1].parte || 0) !== (g.parte || 0))) {
-        lista.append(el('h2', 'party', (partes[g.parte || 0] || {}).nombre || ''));
-      }
-      const sec = el('section', 'grupo');
-      sec.style.setProperty('--g', color(g.color));
-      sec.append(el('h2', null, g.nombre));
-      v.datos.builds
-        .filter((b) => b.grupo === gi)
-        .forEach((b) => {
-          const caja = el('div', 'build');
-          const cab = el('div', 'cab');
-          cab.append(b.arma ? icono(b.arma) : el('span', 'sin'), el('span', null, b.nombre));
-          if (b.cantidad > 1) cab.append(el('span', 'n', `×${b.cantidad}`));
-          caja.append(cab);
-          for (let i = 0; i < Math.max(1, b.cantidad); i++) {
-            const h = `${b.id}:${i}`;
-            const a = ocupados.get(h);
-            if (a) {
-              const fila = el('div', `hueco ocupado${a.mio ? ' mio' : ''}${a.pendiente ? ' pendiente' : ''}${a.espera ? ' espera' : ''}`);
-              fila.append(el('span', null, a.nombre));
-              if (a.mio) fila.append(el('em', null, a.pendiente ? 'apuntando…' : a.espera ? 'tú · pendiente' : 'tú'));
-              else if (a.espera) fila.append(el('em', null, '⏳ pendiente'));
-              else if (a.confirmado) fila.append(el('em', null, `entró ${horaLocal(a.creado)}–${horaLocal(a.confirmado)}`));
-              caja.append(fila);
-            } else if (v.abierta) {
-              const libre = el('button', 'hueco libre');
-              libre.append(el('span', null, 'Libre'), el('span', 'pillo', mio ? 'Cambiarme aquí' : 'Apuntarme'));
-              libre.onclick = () => tocarLibre(h);
-              caja.append(libre);
-            } else caja.append(el('div', 'hueco libre cerrado', 'Libre'));
-          }
-          sec.append(caja);
-        });
-      lista.append(sec);
-    });
+    pintarCaller(v);
   }
 
   // El caller reparte: marcas lo que puedes llevar y la lista enseña cómo va quedando la party.
@@ -609,7 +529,7 @@
     }
 
     $('ayuda').textContent = v.abierta
-      ? 'Toca todo lo que puedas llevar, empezando por lo que prefieres. El caller reparte los roles. Lo que marcas solo lo veis el caller y tú.'
+      ? 'Marca lo que puedas llevar, empezando por lo que prefieres. El caller reparte los roles.'
       : '';
 
     const caja = $('lista');
@@ -637,7 +557,7 @@
         const c = el('div', 'build eleg');
         const nombre = el('span', 'opcion-n', b.nombre);
         if (b.cantidad > 1) nombre.append(el('span', 'n', ` ×${b.cantidad}`));
-        c.append(opcion(b.id, [b.arma ? icono(b.arma) : el('span', 'sin'), nombre]));
+        c.append(opcion(b.id, [b.arma ? icono(b.arma) : el('span', 'sin'), ...(b.alt ? [iconoAlt(b)] : []), nombre]));
         const puestos = [];
         for (let i = 0; i < Math.max(1, b.cantidad || 1); i++) {
           const a = ocupados.get(`${b.id}:${i}`);
@@ -700,19 +620,12 @@
       }
     }
     pintarSesion();
-    const hueco = vuelta && vuelta.hueco;
     const eran = vuelta && vuelta.elegidas;
-    if (!hueco && !(eran && eran.length)) return;
+    if (!(eran && eran.length)) return;
     while (!vista) await new Promise((r) => setTimeout(r, 150));
-    if (!hueco) {
-      // Lo que había marcado antes de ir a Discord: sigue ahí y solo falta pulsar «Apuntarme».
-      elegidas = eran;
-      return pintar();
-    }
-    const n = miNombre();
-    const pedir = (v) => pedirNombre(`Apuntarte de ${sitio(vista, hueco)}`, 'Apuntarme', (nombre) => apuntar(hueco, nombre), v, hueco);
-    if (n) validar(n, (ok) => apuntar(hueco, ok), pedir);
-    else pedir();
+    // Lo que había marcado antes de ir a Discord: sigue ahí y solo falta pulsar «Apuntarme».
+    elegidas = eran;
+    pintar();
   }
 
   // Lo último visto, al instante; luego lo real.

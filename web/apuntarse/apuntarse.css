@@ -34,18 +34,6 @@ button { font: inherit; cursor: pointer; color: inherit; -webkit-tap-highlight-c
 /* Lista. */
 .grupo h2 { margin: 22px 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: .05em; color: var(--g); }
 .build { padding: 10px; border-radius: 14px; background: rgba(255,255,255,.06); border-left: 4px solid var(--g); margin-bottom: 8px; }
-.cab { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-weight: 700; }
-.cab img, .cab .sin { width: 40px; height: 40px; border-radius: 8px; flex: none; background: rgba(255,255,255,.04); }
-.cab .n { margin-left: auto; color: var(--g); }
-.hueco { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 46px; box-sizing: border-box; padding: 6px 8px 6px 12px; margin-top: 6px; border-radius: 10px; text-align: left; font-size: 15px; }
-.hueco.libre { border: 1px dashed rgba(255,255,255,.22); background: none; color: #9a9ca5; }
-button.hueco.libre:active { background: rgba(255,181,71,.12); }
-.pillo { padding: 6px 12px; border-radius: 999px; background: #ffb547; color: #111; font-weight: 700; font-size: 14px; }
-.hueco.cerrado { padding-right: 12px; }
-.hueco.ocupado { background: rgba(255,255,255,.07); font-weight: 600; border: 0; padding-right: 12px; }
-.hueco.mio { outline: 1px solid var(--g); background: color-mix(in srgb, var(--g) 22%, transparent); }
-.hueco.pendiente { opacity: .7; }
-.hueco em { font-weight: 400; font-style: normal; color: #c9cbd2; font-size: 14px; }
 .party { margin: 30px 0 0; font-size: 21px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,.12); }
 .app-links { margin-top: 28px; font-size: 14px; }
 
@@ -108,3 +96,11 @@ input:focus { outline: none; border-color: #ffb547; }
 .barra-texto { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14px; color: #c9cbd2; }
 .barra .btn { flex: none; margin: 0; padding: 12px 18px; border-radius: 12px; }
 .barra .btn:disabled { opacity: .5; }
+
+/* Roles con dos armas */
+.alt { display: inline-flex; align-items: center; gap: 4px; flex: none; color: #9a9ca5; font-size: 12px; font-weight: 600; }
+.opcion .alt img { width: 26px; height: 26px; border-radius: 6px; }
+.alt-elegir { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 12px; }
+.alt-elegir button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.06); text-align: left; font-size: 14px; }
+.alt-elegir button img { width: 36px; height: 36px; border-radius: 8px; flex: none; }
+.alt-elegir button.on { border-color: rgba(255,181,71,.7); background: rgba(255,181,71,.12); font-weight: 700; }

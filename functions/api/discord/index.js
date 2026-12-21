@@ -4,14 +4,14 @@
 //   /startraid <código> [rol]  publica en el canal la raid cuyo código enseña la app, con un ping al rol,
 //                              y abre un hilo (si se escribe dentro de un hilo, usa ese) donde se avisa
 //                              del estado y sale el informe.
-//   Botones: «Apuntarme» (menú con los roles libres o, si el caller los reparte, con lo que puedes
-//   llevar: ver lib/reparto.js), «Quitarme» y «Ver mi build».
+//   Botones: «Apuntarme» (dices lo que puedes llevar y el caller reparte: ver lib/reparto.js),
+//   «Quitarme» y «Ver mi build» (con el arma que llevas si el rol admite dos).
 //   Registro de gremio (/registro-gremio, /registro-panel, /registro-ver, /registro-borrar y el botón
 //   «Registrarme»): ver lib/registro.js.
-import { anunciar, corta, discord, editarRespuesta, huecos, pintar, rpc, tarjetaBuild, UUID } from '../../../lib/discord.js';
+import { anunciar, botonesArma, corta, discord, editarRespuesta, huecos, pintar, rpc, tarjetaBuild, UUID } from '../../../lib/discord.js';
 import * as registro from '../../../lib/registro.js';
 import { ayuda } from '../../../lib/ayuda.js';
-import { elegir, esperandoRol, reparteCaller } from '../../../lib/reparto.js';
+import { elegir, esperandoRol } from '../../../lib/reparto.js';
 
 const hex = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
 
@@ -82,47 +82,12 @@ async function startraid(env, i) {
   }
 }
 
-/** «Apuntarme»: menú (solo para quien lo pulsa) con los roles libres, por bloques de 25. */
+/** «Apuntarme»: dices lo que puedes llevar (solo lo ves tú) y el caller te da el rol. */
 async function menuApuntarse(env, i, id) {
   const v = await rpc(env, 'bot_ver', { p_id: id }).catch(() => null);
   if (!v || !v.canal) return editarRespuesta(i.token, { content: 'Esta raid ya no está en Discord.' });
   if (!v.abierta) return editarRespuesta(i.token, { content: 'Las inscripciones están cerradas.' });
-  if (reparteCaller(v)) return elegir(env, i, { accion: 'apu', id, usuario: usuarioDe(i).id, nombre: nombreDe(i) });
-  const yo = usuarioDe(i).id;
-  const libres = huecos(v).filter((h) => !h.quien || h.quien.discord === yo);
-  const opciones = libres.map((h) => ({
-    label: corta(`${h.n}. ${h.build.nombre}${h.quien ? ' (el tuyo)' : ''}`, 100),
-    description: corta((h.build.piezas || []).join(' · ') || ' ', 100),
-    value: h.hueco,
-  }));
-  const menus = [];
-  for (let k = 0; k < opciones.length && menus.length < 4; k += 25)
-    menus.push({
-      type: 1,
-      components: [{ type: 3, custom_id: `sel:${id}:${menus.length}`, placeholder: menus.length ? 'Más roles…' : 'Elige tu rol', options: opciones.slice(k, k + 25) }],
-    });
-  menus.push({ type: 1, components: [{ type: 2, style: 2, label: 'Al banquillo', custom_id: `ban:${id}` }] });
-  return editarRespuesta(i.token, {
-    content: libres.length ? '¿Qué vas a llevar?' : 'No quedan roles libres: puedes ir al banquillo y el caller te coloca.',
-    components: menus,
-  });
-}
-
-async function apuntar(env, i, id, hueco) {
-  const r = await rpc(env, 'bot_apuntar', { p_id: id, p_discord: usuarioDe(i).id, p_nombre: nombreDe(i), p_hueco: hueco, p_texto: '' }).catch(() => null);
-  if (!r || r.error) return editarRespuesta(i.token, { content: (r && r.error) || 'Algo ha fallado. Prueba otra vez.', components: [] });
-  const v = await rpc(env, 'bot_ver', { p_id: id });
-  const h = hueco && huecos(v).find((x) => x.hueco === hueco);
-  await editarRespuesta(i.token, {
-    content: !h
-      ? `**${r.nombre}** al banquillo: el caller te colocará.`
-      : r.espera
-        ? `La raid ya ha empezado: **${r.nombre}** queda pendiente en ${h.n}. ${h.build.nombre} hasta que el caller te confirme.`
-        : `Apuntado como **${r.nombre}** en ${h.n}. ${h.build.nombre}.`,
-    embeds: h ? [tarjetaBuild(v, h)] : [],
-    components: [],
-  });
-  await pintar(env, v).catch(() => undefined);
+  return elegir(env, i, { accion: 'apu', id, usuario: usuarioDe(i).id, nombre: nombreDe(i) });
 }
 
 /** «Ver mi build»: el equipo entero del rol que lleva quien lo pulsa (solo lo ve él). */
@@ -131,15 +96,23 @@ async function miBuild(env, i, id) {
   if (!v || !v.canal) return editarRespuesta(i.token, { content: 'Esta raid ya no está en Discord.' });
   const yo = usuarioDe(i).id;
   const h = huecos(v).find((x) => x.quien && x.quien.discord === yo);
-  if (h) return editarRespuesta(i.token, { content: h.quien.espera ? '⏳ Pendiente de que el caller te confirme.' : '', embeds: [tarjetaBuild(v, h)] });
-  const espera = reparteCaller(v) && esperandoRol(v, yo);
+  if (h) return editarRespuesta(i.token, { content: '', embeds: [tarjetaBuild(v, h)], components: botonesArma(v, h) });
+  const espera = esperandoRol(v, yo);
   if (espera) return editarRespuesta(i.token, { content: espera });
-  const enBanquillo = (v.banquillo || []).some((b) => b.discord === yo);
   return editarRespuesta(i.token, {
-    content: enBanquillo
-      ? 'Estás en el banquillo: cuando el caller te dé un rol, aquí verás su build.'
-      : 'No te encuentro en esta raid. Pulsa **Apuntarme** para elegir rol. Si te apuntaste desde la web, mira tu build allí, con **Ver en la web**.',
+    content:
+      'No te encuentro en esta raid. Pulsa **Apuntarme** para elegir rol. Si te apuntaste desde la web, mira tu build allí, con **Ver en la web**.',
   });
+}
+
+/** «Llevo …»: el arma que lleva quien está en un rol con alternativa. Se cambia el mismo mensaje. */
+async function llevarArma(env, i, id, alt) {
+  const r = await rpc(env, 'bot_llevar_alt', { p_id: id, p_discord: usuarioDe(i).id, p_alt: alt }).catch(() => null);
+  if (!r || r.error) return editarRespuesta(i.token, { content: (r && r.error) || 'Algo ha fallado. Prueba otra vez.', components: [] });
+  const v = await rpc(env, 'bot_ver', { p_id: id });
+  const h = huecos(v).find((x) => x.hueco === r.hueco);
+  if (h) await editarRespuesta(i.token, { content: '', embeds: [tarjetaBuild(v, h)], components: botonesArma(v, h) });
+  await pintar(env, v).catch(() => undefined);
 }
 
 async function quitar(env, i, id) {
@@ -190,14 +163,12 @@ export async function onRequestPost({ request, env, waitUntil }) {
       waitUntil(seguro(quitar(env, i, id)));
       return responder({ type: 5, data: { flags: SOLO_TU } });
     }
-    if (['pre', 'mas', 'fill', 'otra'].includes(accion)) {
-      waitUntil(seguro(elegir(env, i, { accion, id, k: Number(k) || 0, usuario: usuarioDe(i).id, nombre: nombreDe(i) })));
+    if (accion === 'arm') {
+      waitUntil(seguro(llevarArma(env, i, id, k === '1')));
       return responder({ type: 6 });
     }
-    // Del menú (mensaje que solo ve quien lo pulsó): se cambia ese mismo mensaje.
-    if (accion === 'sel' || accion === 'ban') {
-      const hueco = accion === 'sel' ? String((i.data.values || [])[0] || '') : null;
-      waitUntil(seguro(apuntar(env, i, id, hueco)));
+    if (['pre', 'mas', 'fill', 'otra'].includes(accion)) {
+      waitUntil(seguro(elegir(env, i, { accion, id, k: Number(k) || 0, usuario: usuarioDe(i).id, nombre: nombreDe(i) })));
       return responder({ type: 6 });
     }
   }
