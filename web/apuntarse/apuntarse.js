@@ -561,7 +561,17 @@
         const puestos = [];
         for (let i = 0; i < Math.max(1, b.cantidad || 1); i++) {
           const a = ocupados.get(`${b.id}:${i}`);
-          if (a) puestos.push(el('span', `puesto${a.mio ? ' mio' : ''}`, a.mio ? `${a.nombre} (tú)` : a.nombre));
+          if (!a) continue;
+          const p = el('span', `puesto${a.mio ? ' mio' : ''}`, a.mio ? `${a.nombre} (tú)` : a.nombre);
+          // En un rol con dos armas, la que lleva cada uno.
+          if (b.alt) {
+            const arma = a.alt ? b.alt : b;
+            const i = icono(arma.arma);
+            i.width = i.height = 22;
+            p.prepend(i);
+            p.title = nombreArma(b, !!a.alt);
+          }
+          puestos.push(p);
         }
         if (puestos.length) {
           const p = el('div', 'puestos');
