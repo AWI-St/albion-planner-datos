@@ -21,7 +21,7 @@ export async function onRequestGet({ params }) {
   const titulo = t ? `${t.nombre || 'Raid'} · Apúntate` : 'Apuntarse a una raid · Albion Planner';
   const partes = [];
   if (t) {
-    partes.push(t.abierta ? `${Math.max(0, t.total - t.apuntados)} de ${t.total} sitios libres` : 'Inscripciones cerradas');
+    partes.push(t.abierta ? (t.modo === 'caller' ? `${t.candidatos} apuntados para ${t.total} sitios` : `${Math.max(0, t.total - t.apuntados)} de ${t.total} sitios libres`) : 'Inscripciones cerradas');
     partes.push(t.reparto === 'split' ? 'Split de loot' : 'Reequipo');
     if (t.hora) partes.push(`Salida el ${fecha(t.hora)} UTC`);
     if (t.lugar) partes.push(`desde ${String(t.lugar).slice(0, 60)}`);

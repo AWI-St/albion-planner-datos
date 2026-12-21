@@ -4,12 +4,14 @@
 //   /startraid <código> [rol]  publica en el canal la raid cuyo código enseña la app, con un ping al rol,
 //                              y abre un hilo (si se escribe dentro de un hilo, usa ese) donde se avisa
 //                              del estado y sale el informe.
-//   Botones: «Apuntarme» (menú con los roles libres), «Quitarme» y «Ver mi build».
+//   Botones: «Apuntarme» (menú con los roles libres o, si el caller los reparte, con lo que puedes
+//   llevar: ver lib/reparto.js), «Quitarme» y «Ver mi build».
 //   Registro de gremio (/registro-gremio, /registro-panel, /registro-ver, /registro-borrar y el botón
 //   «Registrarme»): ver lib/registro.js.
 import { anunciar, corta, discord, editarRespuesta, huecos, pintar, rpc, tarjetaBuild, UUID } from '../../../lib/discord.js';
 import * as registro from '../../../lib/registro.js';
 import { ayuda } from '../../../lib/ayuda.js';
+import { elegir, esperandoRol, reparteCaller } from '../../../lib/reparto.js';
 
 const hex = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
 
@@ -85,6 +87,7 @@ async function menuApuntarse(env, i, id) {
   const v = await rpc(env, 'bot_ver', { p_id: id }).catch(() => null);
   if (!v || !v.canal) return editarRespuesta(i.token, { content: 'Esta raid ya no está en Discord.' });
   if (!v.abierta) return editarRespuesta(i.token, { content: 'Las inscripciones están cerradas.' });
+  if (reparteCaller(v)) return elegir(env, i, { accion: 'apu', id, usuario: usuarioDe(i).id, nombre: nombreDe(i) });
   const yo = usuarioDe(i).id;
   const libres = huecos(v).filter((h) => !h.quien || h.quien.discord === yo);
   const opciones = libres.map((h) => ({
@@ -129,6 +132,8 @@ async function miBuild(env, i, id) {
   const yo = usuarioDe(i).id;
   const h = huecos(v).find((x) => x.quien && x.quien.discord === yo);
   if (h) return editarRespuesta(i.token, { content: h.quien.espera ? '⏳ Pendiente de que el caller te confirme.' : '', embeds: [tarjetaBuild(v, h)] });
+  const espera = reparteCaller(v) && esperandoRol(v, yo);
+  if (espera) return editarRespuesta(i.token, { content: espera });
   const enBanquillo = (v.banquillo || []).some((b) => b.discord === yo);
   return editarRespuesta(i.token, {
     content: enBanquillo
@@ -170,7 +175,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   }
 
   if (i.type === 3 && i.data) {
-    const [accion, id] = String(i.data.custom_id || '').split(':');
+    const [accion, id, k] = String(i.data.custom_id || '').split(':');
     if (!UUID.test(id || '')) return responder({ type: 4, data: { content: 'Botón no válido.', flags: SOLO_TU } });
     const seguro = (p) => p.catch(() => editarRespuesta(i.token, { content: 'Algo ha fallado. Prueba otra vez.', components: [] }));
     if (accion === 'apu') {
@@ -184,6 +189,10 @@ export async function onRequestPost({ request, env, waitUntil }) {
     if (accion === 'qui') {
       waitUntil(seguro(quitar(env, i, id)));
       return responder({ type: 5, data: { flags: SOLO_TU } });
+    }
+    if (['pre', 'mas', 'fill', 'otra'].includes(accion)) {
+      waitUntil(seguro(elegir(env, i, { accion, id, k: Number(k) || 0, usuario: usuarioDe(i).id, nombre: nombreDe(i) })));
+      return responder({ type: 6 });
     }
     // Del menú (mensaje que solo ve quien lo pulsó): se cambia ese mismo mensaje.
     if (accion === 'sel' || accion === 'ban') {

@@ -210,9 +210,55 @@
     });
   }
 
+  // ---------- el caller reparte los roles: decir qué puedes llevar ----------
+
+  const COMODIN = '*';
+  const MAX_OPCIONES = 10;
+  // Lo marcado y aún sin guardar, en orden de preferencia (null: nada tocado).
+  let elegidas = null;
+  const yoCandidato = (v) => (v.candidatos || []).find((c) => c.mio);
+  const guardadas = (v) => {
+    const yo = yoCandidato(v);
+    return (yo && yo.opciones) || [];
+  };
+  const existe = (v, o) => o === COMODIN || v.datos.builds.some((b) => b.id === o);
+  const marcadas = (v) => (elegidas || guardadas(v)).filter((o) => existe(v, o));
+  const nombreOpcion = (v, o) => (o === COMODIN ? 'Lo que haga falta' : (v.datos.builds.find((b) => b.id === o) || {}).nombre || '');
+
+  function marcar(o) {
+    const l = marcadas(vista);
+    if (l.includes(o)) elegidas = l.filter((x) => x !== o);
+    // «Lo que haga falta» va siempre al final.
+    else if (l.length >= MAX_OPCIONES) return aviso(`Como mucho ${MAX_OPCIONES} opciones.`);
+    else elegidas = o !== COMODIN && l[l.length - 1] === COMODIN ? [...l.slice(0, -1), o, COMODIN] : [...l, o];
+    pintar();
+  }
+
+  function proponer(nombre, opciones) {
+    localStorage.setItem(NOMBRE, nombre);
+    const yo = yoCandidato(vista);
+    const mio = { id: 'yo', hueco: null, ...(yo || {}), nombre, opciones, mio: true };
+    const provisional = {
+      ...vista,
+      candidatos: yo ? vista.candidatos.map((c) => (c.mio ? mio : c)) : [...(vista.candidatos || []), mio],
+      apuntados: vista.apuntados.map((a) => (a.mio ? { ...a, nombre } : a)),
+    };
+    const ok = yo ? 'Guardado.' : '¡Listo! El caller te dará un rol.';
+    accion('proponerse', { p_id: id, p_clave: clave, p_nombre: nombre, p_dispositivo: dispositivo, p_opciones: opciones }, provisional, ok, () => (elegidas = null));
+  }
+
+  function enviarOpciones() {
+    const l = marcadas(vista);
+    if (!l.length) return aviso('Marca al menos una build.');
+    const n = miNombre();
+    if (n) proponer(n, l);
+    else pedirNombre('Apuntarte a la raid', 'Apuntarme', (nombre) => proponer(nombre, l));
+  }
+
   function quitarme() {
-    const provisional = { ...vista, apuntados: vista.apuntados.filter((a) => !a.mio) };
-    accion('desapuntarse', { p_id: id, p_clave: clave, p_dispositivo: dispositivo }, provisional, 'Te has quitado. Tu sitio queda libre.');
+    elegidas = null;
+    const provisional = { ...vista, apuntados: vista.apuntados.filter((a) => !a.mio), candidatos: (vista.candidatos || []).filter((c) => !c.mio) };
+    accion('desapuntarse', { p_id: id, p_clave: clave, p_dispositivo: dispositivo }, provisional, 'Te has quitado de la raid.');
   }
 
   // ---------- la build que te toca ----------
@@ -233,7 +279,7 @@
         ul.append(li);
       }
     } else ul.append(el('li', 'muted', 'El organizador no ha detallado el equipo de esta build.'));
-    $('build-cambio').hidden = !vista.abierta;
+    $('build-cambio').hidden = !vista.abierta || vista.modo === 'caller';
     $('build').hidden = false;
     $('build-ok').focus();
   }
@@ -355,7 +401,7 @@
     // Lo escrito no se pierde: se guarda antes de ir a Discord.
     const escrito = $('nombre').value.trim();
     if (escrito) localStorage.setItem(NOMBRE, escrito);
-    localStorage.setItem(VUELTA, JSON.stringify({ hash: location.hash, hueco: $('hoja').hidden ? null : huecoPedido, t: Date.now() }));
+    localStorage.setItem(VUELTA, JSON.stringify({ hash: location.hash, hueco: $('hoja').hidden ? null : huecoPedido, elegidas, t: Date.now() }));
     $('discord').disabled = true;
     $('discord').textContent = 'Abriendo Discord…';
     location.href = `${CFG.url}/auth/v1/authorize?provider=discord&redirect_to=${encodeURIComponent(location.origin + location.pathname)}`;
@@ -399,7 +445,10 @@
     const total = v.datos.builds.reduce((s, b) => s + Math.max(1, b.cantidad), 0);
     const libres = Math.max(0, total - v.apuntados.length);
     const quedan = libres === 0 ? 'No quedan sitios libres' : libres === 1 ? 'Queda 1 sitio libre' : `Quedan ${libres} sitios libres de ${total}`;
-    $('resumen').textContent = v.abierta ? `${quedan} · Cierra el ${cuando(v.caduca)}` : 'El organizador ha cerrado las inscripciones.';
+    const caller = v.modo === 'caller';
+    const gente = (v.candidatos || []).length;
+    if (caller) $('resumen').textContent = `${gente === 1 ? '1 apuntado' : `${gente} apuntados`} para ${total} sitios · ${v.abierta ? `Cierra el ${cuando(v.caduca)}` : 'Inscripciones cerradas'}`;
+    else $('resumen').textContent = v.abierta ? `${quedan} · Cierra el ${cuando(v.caduca)}` : 'El organizador ha cerrado las inscripciones.';
     // Lo que falta por cubrir, por grupo (sumando los del mismo nombre de todas las partys).
     const cogidos = new Set(v.apuntados.map((a) => a.hueco));
     const faltan = new Map();
@@ -416,7 +465,7 @@
     }
     const caja = $('faltan');
     caja.hidden = !v.abierta || !faltan.size;
-    caja.replaceChildren(el('span', 'faltan-t', 'Faltan'));
+    caja.replaceChildren(el('span', 'faltan-t', caller ? 'Por cubrir' : 'Faltan'));
     for (const f of faltan.values()) {
       const s = el('span', 'falta', f.nombre);
       s.style.setProperty('--g', f.color);
@@ -436,6 +485,9 @@
     $('reparto').textContent = salida + (v.datos.reparto === 'split' ? 'Reparto: split de loot (a partes iguales)' : 'Reparto: reequipo (se repone lo que pierdas)');
     $('nota').hidden = !v.datos.nota;
     $('nota').textContent = v.datos.nota || '';
+
+    $('barra').hidden = true;
+    if (caller) return pintarCaller(v);
 
     // Tu sitio, arriba del todo.
     const mio = v.apuntados.find((a) => a.mio);
@@ -527,6 +579,101 @@
     });
   }
 
+  // El caller reparte: marcas lo que puedes llevar y la lista enseña cómo va quedando la party.
+  function pintarCaller(v) {
+    const cand = yoCandidato(v);
+    const mio = v.apuntados.find((a) => a.mio);
+    const lista = marcadas(v);
+    const cambios = JSON.stringify(lista) !== JSON.stringify(guardadas(v).filter((o) => existe(v, o)));
+
+    const yo = $('yo');
+    yo.replaceChildren();
+    yo.hidden = !cand && !mio;
+    yo.classList.toggle('espera', !mio);
+    if (cand || mio) {
+      const t = el('p', 'yo-texto');
+      const nombre = el('strong', null, (mio || cand).nombre);
+      if (mio) t.append(el('span', 'yo-check', '✓'), ' El caller te ha puesto de ', el('strong', null, sitio(v, mio.hueco)), ', ', nombre);
+      else t.append(el('span', 'yo-check', '⏳'), ' Estás apuntado como ', nombre, '. El caller te dará un rol.');
+      yo.append(t);
+      const bs = el('div', 'yo-botones');
+      const poner = (texto, hacer, cls) => {
+        const b = el('button', cls || 'sec', texto);
+        b.onclick = hacer;
+        bs.append(b);
+      };
+      if (mio) poner('Ver mi build', () => verBuild(mio.hueco));
+      if (v.abierta && cand) poner('Cambiar nombre', () => pedirNombre('Cambiar tu nombre', 'Guardar', (n) => proponer(n, guardadas(vista))));
+      if (v.abierta) poner('Quitarme', quitarme, 'sec peligro');
+      yo.append(bs);
+    }
+
+    $('ayuda').textContent = v.abierta
+      ? 'Toca todo lo que puedas llevar, empezando por lo que prefieres. El caller reparte los roles. Lo que marcas solo lo veis el caller y tú.'
+      : '';
+
+    const caja = $('lista');
+    caja.replaceChildren();
+    const ocupados = new Map(v.apuntados.map((a) => [a.hueco, a]));
+    const opcion = (o, contenido) => {
+      const n = lista.indexOf(o);
+      const b = el('button', `opcion${n >= 0 ? ' si' : ''}`);
+      b.disabled = !v.abierta;
+      b.setAttribute('aria-pressed', String(n >= 0));
+      b.append(...contenido, el('span', 'orden', n >= 0 ? (o === COMODIN ? '✓' : String(n + 1)) : '+'));
+      b.onclick = () => marcar(o);
+      return b;
+    };
+    if (v.abierta) caja.append(opcion(COMODIN, [el('span', 'opcion-n', 'Lo que haga falta'), el('span', 'muted pequeno', 'Me adapto a lo que pida el caller')]));
+    const partes = v.datos.partes || [];
+    v.datos.grupos.forEach((g, gi) => {
+      if (partes.length > 1 && (gi === 0 || (v.datos.grupos[gi - 1].parte || 0) !== (g.parte || 0))) {
+        caja.append(el('h2', 'party', (partes[g.parte || 0] || {}).nombre || ''));
+      }
+      const sec = el('section', 'grupo');
+      sec.style.setProperty('--g', color(g.color));
+      sec.append(el('h2', null, g.nombre));
+      for (const b of v.datos.builds.filter((x) => x.grupo === gi)) {
+        const c = el('div', 'build eleg');
+        const nombre = el('span', 'opcion-n', b.nombre);
+        if (b.cantidad > 1) nombre.append(el('span', 'n', ` ×${b.cantidad}`));
+        c.append(opcion(b.id, [b.arma ? icono(b.arma) : el('span', 'sin'), nombre]));
+        const puestos = [];
+        for (let i = 0; i < Math.max(1, b.cantidad || 1); i++) {
+          const a = ocupados.get(`${b.id}:${i}`);
+          if (a) puestos.push(el('span', `puesto${a.mio ? ' mio' : ''}`, a.mio ? `${a.nombre} (tú)` : a.nombre));
+        }
+        if (puestos.length) {
+          const p = el('div', 'puestos');
+          p.append(...puestos);
+          c.append(p);
+        }
+        sec.append(c);
+      }
+      caja.append(sec);
+    });
+    const esperan = (v.candidatos || []).filter((c) => !c.hueco);
+    if (esperan.length) {
+      const sec = el('section', 'grupo');
+      sec.append(el('h2', null, `Apuntados sin rol todavía (${esperan.length})`));
+      const p = el('div', 'puestos');
+      for (const c of esperan) p.append(el('span', `puesto${c.mio ? ' mio' : ''}`, c.mio ? `${c.nombre} (tú)` : c.nombre));
+      sec.append(p);
+      caja.append(sec);
+    }
+
+    // Abajo, siempre a la vista, mientras haya algo que enviar.
+    const barra = $('barra');
+    barra.hidden = !v.abierta || !cambios;
+    if (!barra.hidden) {
+      $('barra-texto').textContent = lista.length ? lista.map((o) => nombreOpcion(v, o)).join(' › ') : 'No has marcado nada';
+      const s = $('barra-si');
+      s.textContent = cand ? 'Guardar cambios' : 'Apuntarme';
+      s.disabled = !lista.length;
+    }
+  }
+  $('barra-si').onclick = enviarOpciones;
+
   function pintarSesion() {
     const s = localStorage.getItem(DISCORD);
     const p = $('sesion');
@@ -554,8 +701,14 @@
     }
     pintarSesion();
     const hueco = vuelta && vuelta.hueco;
-    if (!hueco) return;
+    const eran = vuelta && vuelta.elegidas;
+    if (!hueco && !(eran && eran.length)) return;
     while (!vista) await new Promise((r) => setTimeout(r, 150));
+    if (!hueco) {
+      // Lo que había marcado antes de ir a Discord: sigue ahí y solo falta pulsar «Apuntarme».
+      elegidas = eran;
+      return pintar();
+    }
     const n = miNombre();
     const pedir = (v) => pedirNombre(`Apuntarte de ${sitio(vista, hueco)}`, 'Apuntarme', (nombre) => apuntar(hueco, nombre), v, hueco);
     if (n) validar(n, (ok) => apuntar(hueco, ok), pedir);

@@ -23,14 +23,14 @@ export async function onRequestPost({ env }) {
   for (const v of t.avisos || []) {
     if (gastadas > MAXIMO) break;
     const d = v.datos || {};
-    const ids = [...new Set((v.apuntados || []).map((a) => a.discord).filter(Boolean))].slice(0, 90);
+    const ids = [...new Set([...(v.apuntados || []), ...(v.candidatos || [])].map((a) => a.discord).filter(Boolean))].slice(0, 90);
     const libres = huecos(v).filter((h) => !h.quien).length;
     const hora = Math.floor(Date.parse(d.hora) / 1000);
     gastadas++;
     await discord(env, 'POST', `/channels/${v.hilo || v.canal}/messages`, {
       content:
         `⏰ **${limpio(d.nombre || 'La raid')}** sale <t:${hora}:R> (${horaUtc(d.hora)})${d.lugar ? ` desde **${limpio(d.lugar)}**` : ''}.` +
-        `${libres > 0 ? ` Quedan ${libres} roles libres.` : ''}${ids.length ? `\n${ids.map((x) => `<@${x}>`).join(' ')}` : ''}`,
+        `${libres > 0 ? ` ${v.modo === 'caller' ? `Quedan ${libres} roles por repartir.` : `Quedan ${libres} roles libres.`}` : ''}${ids.length ? `\n${ids.map((x) => `<@${x}>`).join(' ')}` : ''}`,
       allowed_mentions: { users: ids },
     }).catch(() => undefined);
   }
